@@ -82,12 +82,12 @@ const expect = (cond, msg) => { if (!cond) throw new Error(msg); };
       expect((await toastText()).includes("WPC-2026-006"), `toast: ${await toastText()}`);
     });
     await step("Roster: add committee member", async () => {
-      await page.goto("http://localhost:8765/test.html#admin"); await page.waitForSelector("#roster-q");
+      await page.goto("http://localhost:8765/test.html#meetings"); await page.waitForSelector("#roster-q");
       await page.focus("#roster-q"); await page.fill("#roster-q", "Test");
       await page.waitForSelector('#roster-menu button[data-user="u_sec"]');
       await page.click('#roster-menu button[data-user="u_sec"]');
       await page.waitForTimeout(250);
-      expect((await page.textContent(".card")).includes("Test Secretary"), "roster shows member");
+      expect((await page.textContent("#committee")).includes("Test Secretary"), "roster shows member");
     });
     await step("New meeting brings forward all open items and roster signers", async () => {
       await page.goto("http://localhost:8765/test.html#meetings"); await page.waitForSelector('[data-action="meeting.new"]');
@@ -264,7 +264,7 @@ const expect = (cond, msg) => { if (!cond) throw new Error(msg); };
       expect((await page.getAttribute(".sign-in-link a", "href")).startsWith("https://demo.docusign.net"), "link shown");
     });
     await step("Export hands a JSON file to the viewer", async () => {
-      await page.goto("http://localhost:8765/test.html#admin"); await page.waitForSelector('[data-action="data.export"]');
+      await page.goto("http://localhost:8765/test.html#records"); await page.waitForSelector('[data-action="data.export"]');
       await page.click('[data-action="data.export"]'); await page.click('[data-action="data.exportCsv"]'); await page.waitForTimeout(150);
       const f = (await page.evaluate(() => window.__DOWNLOADS || [])).slice(-2);
       expect(f.length === 2 && f[0].endsWith(".json") && f[1].endsWith(".csv"), `downloads ${f}`);
@@ -320,7 +320,7 @@ const expect = (cond, msg) => { if (!cond) throw new Error(msg); };
       });
     }
     await page.setViewportSize({ width: 1360, height: 900 });
-    for (const route of ["dashboard", "overview", "items", "meetings", "requests", "review", "records", "reports", "admin"]) {
+    for (const route of ["dashboard", "overview", "items", "meetings", "requests", "review", "records", "reports"]) {
       await step(`Accessibility (axe, WCAG 2 AA) on ${route}`, async () => {
         await page.goto(`http://localhost:8765/test.html#${route}`); await page.waitForTimeout(400);
         if (route === "meetings") { await page.click('[data-action="meeting.open"] >> nth=0').catch(() => {}); await page.waitForTimeout(200); }

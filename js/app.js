@@ -20,7 +20,7 @@ const ui = {
   auditFilter: { q: "", entity: "" },
   tables: { items: TABLE("ref", "desc"), meetings: TABLE("date", "desc"), actions: TABLE("due"), audit: TABLE("at", "desc"), requests: TABLE("submittedAt", "desc") },
 };
-const ROUTES = { dashboard: V.dashboard, overview: V.overview, requests: V.requestsView, meetings: null, items: V.itemsView, actions: V.actionsView, review: V.reviewView, records: V.recordsView, reports: R.reportsView, admin: V.adminView };
+const ROUTES = { dashboard: V.dashboard, overview: V.overview, requests: V.requestsView, meetings: null, items: V.itemsView, actions: V.actionsView, review: V.reviewView, records: V.recordsView, reports: R.reportsView };
 const LINKS = { dashboard: ["Home", "dashboard"], requests: ["Requests", "inbox"], items: ["Agenda items", "items"], meetings: ["Meetings", "meeting"], overview: ["Dashboard", "report"],
   actions: ["Actions", "actions"], review: ["Review and signatures", "sign"], reports: ["Reports", "report"], records: ["History", "history"] };
 /** Each role sees only the pages it works with, in its own order. */
@@ -95,7 +95,7 @@ function renderShell(c) {
   const counts = { review: tasks, actions: overdue, requests: c.role === "Secretary" ? V.pendingRequests(c).length : 0 };
   const link = ([k, l, ic], short) => `<a href="#${k}" class="${ui.route === k ? "on" : ""}" ${ui.route === k ? 'aria-current="page"' : ""}>${icon(ic)}<span>${short && k === "items" ? "Items" : l}</span>${counts[k] ? `<span class="nav-count ${k === "actions" ? "bad" : ""}">${counts[k]}</span>` : ""}</a>`;
   const NAV = navFor(c.role);
-  document.getElementById("nav").innerHTML = NAV.map(n => link(n)).join("") + (c.role === "Secretary" ? `<a href="#admin" class="nav-min ${ui.route === "admin" ? "on" : ""}">${icon("users")}<span>Users and permissions</span></a>` : "");
+  document.getElementById("nav").innerHTML = NAV.map(n => link(n)).join("");
   document.getElementById("tabbar").innerHTML = NAV.slice(0, 4).map(n => link(n, true)).join("") + `<button type="button" data-action="side.toggle" aria-controls="side">${icon("more")}<span>More</span>${counts.review || counts.requests ? `<span class="nav-count">${(counts.review || 0) + (counts.requests || 0)}</span>` : ""}</button>`;
   const u = document.getElementById("user");
   u.innerHTML = state.session.me ? `<span class="avatar">${esc((state.session.me.name || "You").split(/\s+/).map(w => w[0]).join("").slice(0, 2).toUpperCase())}</span><span class="u-meta"><span class="u-name"></span><span class="u-role">${esc(c.role)}</span></span>` : "";
@@ -255,7 +255,7 @@ const COMMANDS = {
   "data.exportCsv": async () => {
     const dl = state.session.downloads; if (!dl) return toast("Downloads are not available in this view.", "error");
     const c = ctx(); const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
-    const cols = ["ref", "title", "category", "sub", "dept", "owner", "hcRequested", "hcApproved", "grade", "budgeted", "annualCost", "effectiveDate", "status", "stage", "latestOutcome", "createdAt", "closedDate", "evidence", "request"];
+    const cols = ["ref", "title", "category", "sub", "dept", "owner", "hcRequested", "hcApproved", "grade", "budgeted", "effectiveDate", "status", "stage", "latestOutcome", "createdAt", "closedDate", "evidence", "request"];
     const rows = Object.values(state.data.items).map(it => { const lo = D.latestOutcome(it, c.d); return cols.map(k => q(k === "stage" ? D.itemStage(it, c.d) : k === "latestOutcome" ? lo?.mn.outcome : k === "hcApproved" ? lo?.mn.hcApproved : it[k])).join(","); });
     try { await dl.save({ filename: `wpc-items-${D.isoToday()}.csv`, data: "﻿" + [cols.join(","), ...rows].join("\r\n") }); } catch (e) { if (e?.code !== "dismissed" && e?.code !== "declined") toast("Export was not saved.", "error"); }
   },
@@ -282,7 +282,7 @@ function minutesWord(m, snap, draft) {
   const list = a => Object.entries(att).filter(([, s]) => s === a).map(([u]) => esc(n(u))).join(", ") || "—";
   const sigRows = draft ? "" : (() => { const s = D.signatureState(m, state.data.sigs); const chair = m.chairman ? D.sigFor(m, m.chairman, state.data.sigs, "chairman") : null;
     return `<h2>Signatures on v${m.version}</h2><table><tr><th>Name</th><th>Role</th><th>Status</th><th>Date</th></tr>${s.rows.map(r => `<tr><td>${esc(n(r.user))}</td><td>Member</td><td>${r.sig ? (r.sig.status === "signed" ? "Signed" : "Correction requested") : "Pending"}</td><td>${r.sig ? esc(new Date(r.sig.at).toLocaleString("en-GB")) : ""}</td></tr>`).join("")}${m.chairman ? `<tr><td>${esc(n(m.chairman))}</td><td>Chairman</td><td>${chair ? (chair.status === "approved" ? "Approved" : "Correction requested") : "Pending"}</td><td>${chair ? esc(new Date(chair.at).toLocaleString("en-GB")) : ""}</td></tr>` : ""}</table><p class="small">Sign-off recorded in WPC. Not a qualified electronic signature.</p>`; })();
-  const facts = x => [x.hcRequested != null && x.hcRequested !== "" ? `${x.hcRequested} position(s) requested` : "", x.grade ? (/^grade\b/i.test(x.grade) ? x.grade : `Grade ${x.grade}`) : "", x.budgeted || "", x.annualCost != null && x.annualCost !== "" ? `OMR ${Number(x.annualCost).toLocaleString("en-GB")} a year` : "", x.effectiveDate ? `Effective ${x.effectiveDate}` : "", x.owner ? `Responsible: ${x.owner}` : ""].filter(Boolean).map(esc).join(" · ");
+  const facts = x => [x.hcRequested != null && x.hcRequested !== "" ? `${x.hcRequested} position(s) requested` : "", x.grade ? (/^grade\b/i.test(x.grade) ? x.grade : `Grade ${x.grade}`) : "", x.budgeted || "", x.effectiveDate ? `Effective ${x.effectiveDate}` : "", x.owner ? `Responsible: ${x.owner}` : ""].filter(Boolean).map(esc).join(" · ");
   return `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>${esc(m.title)}</title>
 <style>body{font-family:Arial,sans-serif;font-size:10.5pt}h1{font-size:15pt;color:#1F3A5F}h2{font-size:12pt;color:#1F3A5F;margin-top:14pt}table{border-collapse:collapse;width:100%}td,th{border:1px solid #999;padding:4pt;vertical-align:top;text-align:left}th{background:#E8EDF2}.small{font-size:8.5pt;color:#555}</style></head><body>
 <p class="small">Workforce Planning Committee · Minutes of meeting${draft ? " · DRAFT, not circulated" : ` · Version ${snap.v}`}</p>
@@ -377,7 +377,7 @@ const FORMS = {
     try {
       const patch = { title: v.title, category: v.category, sub: v.sub, dept: v.dept, owner: v.owner, request: v.request, ...D.itemFacts(v), returned: v.returned === "yes" };
       await saveDoc("items", it.id, patch, { baseRev: +form.dataset.rev });
-      const changed = ["title", "category", "sub", "dept", "owner", "request", "hcRequested", "grade", "budgeted", "annualCost", "effectiveDate", "returned"].filter(k => String(it[k] ?? "") !== String(patch[k] ?? ""));
+      const changed = ["title", "category", "sub", "dept", "owner", "request", "hcRequested", "grade", "budgeted", "effectiveDate", "returned"].filter(k => String(it[k] ?? "") !== String(patch[k] ?? ""));
       audit("item", it.id, "Edited", changed.join(", "), it.ref);
       toast(`${it.ref} saved`, "ok"); openItem(it.id);
     } catch (e) {

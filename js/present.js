@@ -20,7 +20,6 @@ function tiles(it) {
     ["Positions requested", it.hcRequested != null && it.hcRequested !== "" ? String(it.hcRequested) : ""],
     ["Grade", gradeTxt(it.grade)],
     ["Budget", it.budgeted || ""],
-    ["Annual cost", fmtOMR(it.annualCost)],
     ["Effective date", it.effectiveDate ? fmtDate(it.effectiveDate) : ""],
   ].filter(([, v]) => v);
   return t;
@@ -34,14 +33,14 @@ export function presentHTML(ctx, m, i) {
   const agenda = m.agenda.map(id => ctx.d.items[id]).filter(Boolean);
   const it = agenda[i];
   const cover = i < 0 || !it;
-  const hc = agenda.reduce((n, x) => n + (Number(x.hcRequested) || 0), 0), cost = agenda.reduce((n, x) => n + (Number(x.annualCost) || 0), 0);
+  const hc = agenda.reduce((n, x) => n + (Number(x.hcRequested) || 0), 0);
   let slide;
   if (cover) {
     slide = `<main class="pr-slide pr-cover" tabindex="-1">
       <div class="pr-cover-h"><span class="eyebrow">Workforce Planning Committee · ${esc(m.ref)}</span>
         <h1 class="pr-title">${esc(m.title)}</h1>
         <p class="pr-sub">${esc(longDate(m.date))}${m.time ? ` · ${esc(m.time)}` : ""}${m.location ? ` · ${esc(m.location)}` : ""}</p>
-        <div class="pr-tiles"><div class="pr-tile"><span>Items for decision</span><b>${agenda.length}</b></div>${hc ? `<div class="pr-tile"><span>Positions requested</span><b>${hc}</b></div>` : ""}${cost ? `<div class="pr-tile"><span>Annual cost requested</span><b>${esc(fmtOMR(cost))}</b></div>` : ""}</div></div>
+        <div class="pr-tiles"><div class="pr-tile"><span>Items for decision</span><b>${agenda.length}</b></div>${hc ? `<div class="pr-tile"><span>Positions requested</span><b>${hc}</b></div>` : ""}</div></div>
       <section class="pr-body"><h2>Agenda</h2><ol class="pr-agenda">${agenda.map((x, k) => { const o = (ctx.d.minutes[`${m.id}__${x.id}`] || {}).outcome; return `<li><button type="button" data-action="present.go" data-i="${k}"><span class="pa-n">${k + 1}</span><span class="pa-t"><b>${esc(x.title)}</b><span>${esc(x.dept)} · ${esc(x.category)}${x.hcRequested ? ` · ${esc(x.hcRequested)} position${Number(x.hcRequested) === 1 ? "" : "s"}` : ""}</span></span>${o ? `<span class="badge ${TONE[o] || "neutral"}">${esc(o)}</span>` : icon("chevron")}</button></li>`; }).join("")}</ol></section>
     </main>`;
   } else {
@@ -188,7 +187,7 @@ async function writer(footerLabel) {
 const factPairs = it => [
   ["Department", it.dept], ["Category", [it.category, it.sub].filter(Boolean).join(" · ")], ["Responsible", it.owner || ""],
   ["Positions requested", it.hcRequested != null && it.hcRequested !== "" ? String(it.hcRequested) : ""], ["Grade", gradeTxt(it.grade)],
-  ["Budget", it.budgeted || ""], ["Annual cost", fmtOMR(it.annualCost)], ["Effective date", it.effectiveDate ? fmtDate(it.effectiveDate) : ""],
+  ["Budget", it.budgeted || ""], ["Effective date", it.effectiveDate ? fmtDate(it.effectiveDate) : ""],
   ["Submitted", it.createdAt ? fmtDate(it.createdAt) : ""],
 ];
 

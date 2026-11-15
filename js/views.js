@@ -3,7 +3,7 @@
  * ctx is built in app.js: { d: data, s: session, ui, role, today, name(uid), ... }
  */
 import {
-  CATEGORIES, DEPARTMENTS, MEETING_STATES, ITEM_STAGES, ACTION_LABELS, PERMISSIONS, ROLES,
+  CATEGORIES, DEPARTMENTS, MEETING_STATES, ITEM_STAGES, ACTION_LABELS,
   meetingPhase, signatureState, sigFor, awaitingSignature, itemStage, isItemOpen, isActionOpen, isOverdue,
   canEditAgenda, canEditMinutes, daysBetween, diffSnapshots, buildSnapshot,
   OUTCOMES, BUDGETED, ATTENDANCE, charterKpis, outcomeCounts, headcountTotals, latestOutcome, quorumState, findDuplicates,
@@ -34,7 +34,6 @@ function factsLine(it) {
   if (it.hcRequested != null && it.hcRequested !== "") parts.push(`${it.hcRequested} position${Number(it.hcRequested) === 1 ? "" : "s"}`);
   if (it.grade) parts.push(/^grade\b/i.test(it.grade) ? esc(it.grade) : `Grade ${esc(it.grade)}`);
   if (it.budgeted) parts.push(esc(it.budgeted));
-  if (it.annualCost != null && it.annualCost !== "") parts.push(`${esc(fmtOMR(it.annualCost))}/yr`);
   if (it.effectiveDate) parts.push(`Effective ${fmtDate(it.effectiveDate)}`);
   return parts.length ? `<span class="chips">${parts.map(p => `<span class="chip">${p}</span>`).join("")}</span>` : "";
 }
@@ -106,14 +105,14 @@ function itemTiles(ctx) {
     ${tile("Rejected", items.filter(i => itemResult(ctx, i) === "Rejected").length, "close", "bad", `data-action="nav.go" data-to="records"`)}
   </section>`;
 }
-function meetingHero(ctx, m, { label, cost = true, open = true }) {
+function meetingHero(ctx, m, { label, open = true }) {
   const t = agendaTotals(ctx, m), p = dayPart(m.date), agenda = m.agenda.map(id => ctx.d.items[id]).filter(Boolean);
   return `<section class="hero" aria-label="${esc(label)}">
       <div class="hero-main">
         <span class="eyebrow">${esc(label)} · ${esc(whenText(m.date, ctx.today))} · ${esc(meetingPhase(m, ctx.d.sigs).label)}</span>
         <div class="hero-top">${dateBlock(m.date)}<div class="hero-tt"><h2>${esc(m.title)}</h2>
           <p class="hero-meta"><span>${icon("clock")}${esc(p.wd)}${m.time ? `, ${esc(m.time)}` : ""}</span>${m.location ? `<span>${icon("pin")}${esc(m.location)}</span>` : ""}<span class="ref">${esc(m.ref)}</span></p></div></div>
-        <dl class="hero-stats"><div><dt>Items</dt><dd>${t.n}</dd></div><div><dt>Positions requested</dt><dd>${t.hc || "—"}</dd></div>${cost ? `<div><dt>Annual cost</dt><dd>${t.cost ? esc(fmtOMR(t.cost)) : "—"}</dd></div>` : ""}</dl>
+        <dl class="hero-stats"><div><dt>Items</dt><dd>${t.n}</dd></div><div><dt>Positions requested</dt><dd>${t.hc || "—"}</dd></div></dl>
         <div class="hero-actions">${open ? `<button type="button" class="btn mark" data-action="meeting.open" data-id="${esc(m.id)}">Open meeting${icon("next")}</button>` : ""}${t.n ? `<button type="button" class="btn ${open ? "onnavy" : "mark"}" data-action="present.open" data-id="${esc(m.id)}">${icon("present")}<span>Present the agenda</span></button>` : ""}</div>
       </div>
       <ol class="hero-agenda" aria-label="Agenda">${agenda.slice(0, 5).map((it, i) => `<li><span class="ha-n">${i + 1}</span><span class="ha-t"><b>${esc(it.title)}</b><span>${esc(it.dept)}${it.hcRequested ? ` · ${plural(Number(it.hcRequested), "position")}` : ""}</span></span></li>`).join("")}${agenda.length > 5 ? `<li class="ha-more">and ${agenda.length - 5} more</li>` : ""}${agenda.length ? "" : `<li class="ha-more">The agenda is empty.</li>`}</ol>
@@ -128,7 +127,7 @@ export function dashboard(ctx) {
   const head = `<header class="ph home-h"><div class="ph-row"><div class="ph-title"><h1>Home</h1></div>${sec ? `<div class="ph-actions">${btn("New agenda item", "item.new", { ic: "plus" })}${btn("New meeting", "meeting.new", { kind: "primary", ic: "plus" })}</div>` : ""}</div></header>`;
   if (sec) return `${head}${nm ? meetingHero(ctx, nm, { label: "Current meeting" }) : none}${last ? meetingHero(ctx, last, { label: "Last meeting" }) : ""}`;
   const chair = ctx.role === "Chairman";
-  return `${head}${itemTiles(ctx)}${nm ? meetingHero(ctx, nm, { label: chair ? "Current meeting" : "Next meeting", cost: !chair, open: false }) : none}`;
+  return `${head}${itemTiles(ctx)}${nm ? meetingHero(ctx, nm, { label: chair ? "Current meeting" : "Next meeting", open: false }) : none}`;
 }
 
 /** Secretary dashboard: what needs attention, key figures and charts. */
@@ -293,7 +292,7 @@ export function itemPanel(ctx, it) {
       <div><dt>Positions requested</dt><dd>${it.hcRequested != null && it.hcRequested !== "" ? esc(it.hcRequested) : "—"}</dd></div>
       <div><dt>Positions approved</dt><dd>${lo && lo.mn.hcApproved != null && lo.mn.hcApproved !== "" ? `${esc(lo.mn.hcApproved)} <span class="hint">(${esc(lo.m.ref)})</span>` : "—"}</dd></div>
       <div><dt>Grade</dt><dd>${esc(it.grade || "—")}</dd></div>
-      <div><dt>Budget</dt><dd>${esc(it.budgeted || "—")}${it.annualCost != null && it.annualCost !== "" ? ` · ${esc(fmtOMR(it.annualCost))} a year` : ""}</dd></div>
+      <div><dt>Budget</dt><dd>${esc(it.budgeted || "—")}</dd></div>
       <div><dt>Effective date</dt><dd>${fmtDate(it.effectiveDate)}</dd></div>
       <div><dt>Latest outcome</dt><dd>${lo ? `${badge(lo.mn.outcome, outcomeTone(lo.mn.outcome))} <span class="hint">${fmtDate(lo.m.date)}</span>` : "—"}</dd></div>
       <div><dt>Submitted</dt><dd>${fmtDate(it.createdAt)}${it.requestKey ? ' <span class="hint">by department request</span>' : ""}</dd></div>
@@ -331,7 +330,6 @@ export const manpowerFields = (v, errors = {}) => `<fieldset class="fieldset wid
   ${field({ id: "hcRequested", label: "Positions requested", type: "number", value: v.hcRequested ?? "", error: errors.hcRequested, attrs: 'min="0" step="1" inputmode="numeric"' })}
   ${field({ id: "grade", label: "Grade", value: v.grade || "", attrs: 'maxlength="20"', hint: "As in the job structure" })}
   ${field({ id: "budgeted", label: "Budget", value: v.budgeted || "", options: BUDGETED.map(b => [b, b || "Not stated"]), error: errors.budgeted })}
-  ${field({ id: "annualCost", label: "Estimated annual cost (OMR)", type: "number", value: v.annualCost ?? "", error: errors.annualCost, attrs: 'min="0" step="any" inputmode="decimal"' })}
   ${field({ id: "effectiveDate", label: "Effective Date", type: "date", value: v.effectiveDate || "", error: errors.effectiveDate })}
   </div><p class="hint">Leave blank what does not apply (for example, an organisation change).</p></fieldset>`;
 
@@ -384,7 +382,8 @@ export function meetingsView(ctx) {
       { key: "version", label: "Minutes version", num: true, render: r => r.version ? `v${r.version}` : "—" },
       { key: "sigs", label: "Signed", num: true, value: r => signatureState(r, ctx.d.sigs).signed, render: r => r.status === "circulated" || r.status === "archived" ? `${signatureState(r, ctx.d.sigs).signed}/${r.members.length}` : "—" },
       { key: "status", label: "Status", value: r => MEETING_STATES[r.status]?.order, render: r => phaseBadge(ctx, r) },
-    ] })}`;
+    ] })}
+  ${ctx.role === "Secretary" ? committeeCard(ctx) : ""}`;
 }
 
 const STEPS = [["preparation", "Preparation"], ["agenda_issued", "Agenda issued"], ["in_session", "In session"], ["drafting", "Minutes drafting"], ["circulated", "Review and signature"], ["approved", "Chairman approval"], ["archived", "Archived"]];
@@ -494,9 +493,9 @@ function attendanceTab(ctx, m, q) {
   const edit = ctx.role === "Secretary" && !["circulated", "archived"].includes(m.status);
   const att = m.attendance || {};
   const link = safeUrl(m.attendanceLink);
-  return `<section class="card"><div class="card-h"><h2>Attendance</h2><span class="hint">${q.required ? `Quorum: ${q.required} present. ${q.met ? "Met." : "Not met."}` : "Quorum not set. A secretary can set it under Users and permissions."}</span></div>
+  return `<section class="card"><div class="card-h"><h2>Attendance</h2><span class="hint">${q.required ? `Quorum: ${q.required} present. ${q.met ? "Met." : "Not met."}` : "Quorum not set. A secretary can set it on the Meetings page."}</span></div>
     <div class="sign-in-link">${link ? `<a class="btn" href="${esc(link)}" target="_blank" rel="noopener">${icon("sign")}Open attendance sign-in sheet</a><span class="hint">${esc(hostOf(link))}. Opens outside WPC. Check who signed there, then record attendance below.</span>` : `<span class="hint">No sign-in link yet. ${ctx.role === "Secretary" ? "Paste the DocuSign (or other) attendance link under Edit details." : ""}</span>`}</div>
-    ${people.length ? `<div class="table-scroll"><table class="grid compact"><thead><tr><th scope="col">Name</th><th scope="col">Committee role</th><th scope="col">Attendance</th></tr></thead><tbody>${people.map(u => `<tr><td>${person(ctx, u)}</td><td>${u === (m.chairman || ctx.d.roster.chairman) ? "Chairman" : "Member"}</td><td>${edit ? `<select class="inline-select" data-action="attendance.set" data-id="${esc(m.id)}" data-user="${esc(u)}" aria-label="Attendance of ${esc(ctx.name(u))}"><option value="">Not recorded</option>${ATTENDANCE.map(a => `<option ${att[u] === a ? "selected" : ""}>${a}</option>`).join("")}</select>` : att[u] ? badge(att[u], att[u] === "Present" ? "ok" : att[u] === "Absent" ? "bad" : "neutral") : "—"}</td></tr>`).join("")}</tbody></table></div>` : `<p class="empty">No committee people yet. Add the roster under Users and permissions, or signers under Signatures.</p>`}
+    ${people.length ? `<div class="table-scroll"><table class="grid compact"><thead><tr><th scope="col">Name</th><th scope="col">Committee role</th><th scope="col">Attendance</th></tr></thead><tbody>${people.map(u => `<tr><td>${person(ctx, u)}</td><td>${u === (m.chairman || ctx.d.roster.chairman) ? "Chairman" : "Member"}</td><td>${edit ? `<select class="inline-select" data-action="attendance.set" data-id="${esc(m.id)}" data-user="${esc(u)}" aria-label="Attendance of ${esc(ctx.name(u))}"><option value="">Not recorded</option>${ATTENDANCE.map(a => `<option ${att[u] === a ? "selected" : ""}>${a}</option>`).join("")}</select>` : att[u] ? badge(att[u], att[u] === "Present" ? "ok" : att[u] === "Absent" ? "bad" : "neutral") : "—"}</td></tr>`).join("")}</tbody></table></div>` : `<p class="empty">No committee people yet. Add committee members on the Meetings page, or signers under Signatures.</p>`}
     ${edit ? `<p class="hint">Attendance is part of the minutes and is frozen with each circulated version.</p>` : ""}
   </section>`;
 }
@@ -589,7 +588,7 @@ function itemDossier(ctx, m, it) {
     <dl class="dossier-facts">
       ${f("Department", esc(it.dept))}${f("Category", `${esc(it.category)}${it.sub ? `<div class="hint">${esc(it.sub)}</div>` : ""}`)}${f("Responsible", esc(it.owner))}
       ${f("Positions requested", it.hcRequested != null && it.hcRequested !== "" ? `<b class="big">${esc(it.hcRequested)}</b>` : "")}${f("Grade", esc(it.grade))}${f("Budget", esc(it.budgeted))}
-      ${f("Annual cost", it.annualCost != null && it.annualCost !== "" ? esc(fmtOMR(it.annualCost)) : "")}${f("Effective date", it.effectiveDate ? fmtDate(it.effectiveDate) : "")}${f("Submitted", `${fmtDate(it.createdAt)}${it.requestKey ? '<div class="hint">via department request</div>' : ""}`)}
+      ${f("Effective date", it.effectiveDate ? fmtDate(it.effectiveDate) : "")}${f("Submitted", `${fmtDate(it.createdAt)}${it.requestKey ? '<div class="hint">via department request</div>' : ""}`)}
     </dl>
     <div class="dossier-sec"><span class="lbl">Request and justification</span><p class="pre dossier-text">${esc(it.request || "—")}</p></div>
     <div class="dossier-cols">
@@ -691,7 +690,7 @@ export function meetingForm(ctx, m, { errors = {}, values = null } = {}) {
     ${field({ id: "time", label: "Start time", type: "time", value: v.time || "" })}
     ${field({ id: "location", label: "Location", value: v.location || "", attrs: 'maxlength="80"', hint: "Room, or Teams" })}
     ${field({ id: "attendanceLink", label: "Attendance sign-in link (DocuSign or other)", type: "url", value: v.attendanceLink || "", wide: true, error: errors.attendanceLink, hint: "Paste the envelope or sign-in sheet link, starting with https://. WPC links to it; it does not read signatures from DocuSign.", attrs: 'maxlength="500" placeholder="https://"' })}
-    ${field({ id: "chairman", label: "Chairman (final approval)", value: v.chairman || roster.chairman || "", options: memberOpts, hint: "People come from the committee roster under Administration." })}
+    ${field({ id: "chairman", label: "Chairman (final approval)", value: v.chairman || roster.chairman || "", options: memberOpts, hint: "People come from the committee members on the Meetings page." })}
     ${!m ? `<label class="chk wide"><input type="checkbox" name="bring" ${openCount ? "checked" : "disabled"}> Bring forward all ${openCount} open items</label>
     <label class="chk wide"><input type="checkbox" name="roster" checked> Add the ${(roster.members || []).length} roster members as signers</label>` : ""}
     <div class="form-actions wide">${btn("Cancel", "layer.close")}${btn(m ? "Save" : "Create meeting", null, { kind: "primary", type: "submit" })}</div>
@@ -765,7 +764,7 @@ export function recordsView(ctx) {
   const archivedMeetings = meetingsArr(ctx).filter(m => m.status === "archived");
   const past = itemsArr(ctx).filter(i => !i.archived && isHistoric(ctx, i)).sort((a, b) => (b.closedDate || "").localeCompare(a.closedDate || "") || (b.ref || "").localeCompare(a.ref || ""));
   const pastState = i => i.status === "WITHDRAWN" ? badge("Withdrawn", "neutral") : itemResult(ctx, i) === "Rejected" ? badge("Rejected", "bad") : badge("Closed", "ok");
-  return `${pageHeader({ title: "Historical records" })}
+  return `${pageHeader({ title: "Historical records", actions: ctx.role === "Secretary" ? btn("Export data (JSON)", "data.export", { ic: "download" }) + btn("Export items (CSV)", "data.exportCsv", { ic: "download" }) : "" })}
   <section class="card"><div class="card-h"><h2>Closed and rejected items</h2><span class="pill">${past.length}</span></div>
     ${past.length ? `<div class="table-scroll"><table class="grid compact" id="tbl-past"><thead><tr><th scope="col">Reference</th><th scope="col">Item</th><th scope="col">Department</th><th scope="col">Result</th><th scope="col">Last decision</th><th scope="col">Closed</th></tr></thead><tbody>${past.map(i => `<tr class="clickable" data-action="item.open" data-id="${esc(i.id)}" tabindex="0"><td class="ref">${esc(i.ref)}</td><td>${esc(i.title)}</td><td>${esc(i.dept)}</td><td>${pastState(i)}</td><td>${esc(itemResult(ctx, i) || "—")}</td><td>${i.closedDate ? fmtDate(i.closedDate) : "—"}</td></tr>`).join("")}</tbody></table></div>` : `<p class="empty">No closed or rejected items yet.</p>`}
   </section>
@@ -787,39 +786,17 @@ export function recordsView(ctx) {
     ] })}`;
 }
 
-/* ====================================================================== */
-/* User and permission management                                        */
-/* ====================================================================== */
-export function adminView(ctx) {
+/** Committee members used for new meetings and for the Chairman and Member roles. Secretary only, on the Meetings page. */
+function committeeCard(ctx) {
   const r = ctx.d.roster;
-  const sec = ctx.role === "Secretary";
-  return `${pageHeader({ title: "Users and permissions", sub: "Who does what in WPC, and the committee roster used for new meetings.",
-      actions: sec ? btn("Export data (JSON)", "data.export", { ic: "download" }) + btn("Export items (CSV)", "data.exportCsv", { ic: "download" }) : "" })}
-  <div class="cols-2">
-    <section class="card"><div class="card-h"><h2>Committee roster</h2></div>
-      <table class="grid compact"><thead><tr><th scope="col">Person</th><th scope="col">Committee role</th>${sec ? "<th></th>" : ""}</tr></thead><tbody>
-        ${r.chairman ? `<tr><td>${person(ctx, r.chairman)}</td><td>Chairman</td>${sec ? `<td>${btn("Remove", "roster.remove", { kind: "ghost", data: { user: r.chairman, role: "chairman" } })}</td>` : ""}</tr>` : ""}
-        ${(r.members || []).map(u => `<tr><td>${person(ctx, u)}</td><td>Member</td>${sec ? `<td>${btn("Remove", "roster.remove", { kind: "ghost", data: { user: u, role: "member" } })}</td>` : ""}</tr>`).join("") || (r.chairman ? "" : `<tr><td colspan="3" class="empty-cell">No roster yet.</td></tr>`)}
+  return `<section class="card" id="committee"><div class="card-h"><h2>Committee members</h2></div>
+      <table class="grid compact"><thead><tr><th scope="col">Person</th><th scope="col">Committee role</th><th></th></tr></thead><tbody>
+        ${r.chairman ? `<tr><td>${person(ctx, r.chairman)}</td><td>Chairman</td><td>${btn("Remove", "roster.remove", { kind: "ghost", data: { user: r.chairman, role: "chairman" } })}</td></tr>` : ""}
+        ${(r.members || []).map(u => `<tr><td>${person(ctx, u)}</td><td>Member</td><td>${btn("Remove", "roster.remove", { kind: "ghost", data: { user: u, role: "member" } })}</td></tr>`).join("") || (r.chairman ? "" : `<tr><td colspan="3" class="empty-cell">No members yet.</td></tr>`)}
       </tbody></table>
-      ${sec ? `<div class="picker"><label for="roster-q">Add person</label><div class="picker-row"><input id="roster-q" data-action="roster.search" autocomplete="off" placeholder="Type a name"><select id="roster-role" aria-label="Committee role"><option value="member">as Member</option><option value="chairman">as Chairman</option></select></div><div class="menu" id="roster-menu" hidden></div></div>` : ""}
-      ${sec ? `<form class="inline-form quorum" data-form="roster.quorum" novalidate><label for="quorum">Quorum (people present)</label><input id="quorum" name="quorum" type="number" min="1" step="1" value="${esc(r.quorum ?? "")}" placeholder="Not set">${btn("Save quorum", null, { type: "submit" })}</form><p class="hint">Use the number in the committee's Terms of Reference. WPC does not assume one.</p>` : r.quorum ? `<p>Quorum: <b>${esc(r.quorum)}</b> present.</p>` : ""}
-      <p class="hint">Your role here: <b>${esc(ctx.role)}</b>. Secretaries are the people given Editor access through the Share menu.</p>
-    </section>
-    <section class="card"><div class="card-h"><h2>How access is granted</h2></div>
-      <table class="grid compact"><thead><tr><th scope="col">Role</th><th scope="col">Share menu level</th><th scope="col">Enforced by</th></tr></thead><tbody>
-        <tr><td>Secretary</td><td>Editor</td><td>Database rule: only Editors write shared records</td></tr>
-        <tr><td>Chairman</td><td>Contributor + roster</td><td>Can write only their own signature record</td></tr>
-        <tr><td>Member</td><td>Contributor + roster</td><td>Can write only their own signature record</td></tr>
-        <tr><td>Requester</td><td>Contributor</td><td>Can write only their own requests</td></tr>
-        <tr><td>Viewer</td><td>Viewer</td><td>Read only</td></tr>
-      </tbody></table>
-    </section>
-  </div>
-  <section class="card"><div class="card-h"><h2>Permissions matrix</h2></div>
-    <div class="table-scroll"><table class="grid compact"><thead><tr><th scope="col">Permission</th>${ROLES.map(x => `<th scope="col" class="c">${x}</th>`).join("")}</tr></thead><tbody>
-    ${PERMISSIONS.map(([p, roles]) => `<tr><td>${esc(p)}</td>${ROLES.map(x => `<td class="c">${roles.includes(x) ? `<span class="yes" role="img" aria-label="Allowed">${icon("actions")}</span>` : `<span class="no" role="img" aria-label="Not allowed">–</span>`}</td>`).join("")}</tr>`).join("")}
-    </tbody></table></div>
-  </section>`;
+      <div class="picker"><label for="roster-q">Add person</label><div class="picker-row"><input id="roster-q" data-action="roster.search" autocomplete="off" placeholder="Type a name"><select id="roster-role" aria-label="Committee role"><option value="member">as Member</option><option value="chairman">as Chairman</option></select></div><div class="menu" id="roster-menu" hidden></div></div>
+      <form class="inline-form quorum" data-form="roster.quorum" novalidate><label for="quorum">Quorum (people present)</label><input id="quorum" name="quorum" type="number" min="1" step="1" value="${esc(r.quorum ?? "")}" placeholder="Not set">${btn("Save quorum", null, { type: "submit" })}</form>
+    </section>`;
 }
 
 /* ====================================================================== */

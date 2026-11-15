@@ -34,7 +34,7 @@ On claude.ai the file does nothing. Real committee work uses the claude.ai versi
 - Reports page (js/reports.js): period summary, decision log, meetings, follow-up by responsible, activity log; Word and CSV downloads.
 
 ## v5 (Nov 2026)
-- Each agenda item opens a full **Request file**: department, category, responsible, positions, grade, budget, annual cost, effective date, full request text, documents, earlier decisions and open follow-up from earlier meetings.
+- Each agenda item opens a full **Request file**: department, category, responsible, positions, grade, budget, effective date, full request text, documents, earlier decisions and open follow-up from earlier meetings.
 - **Record the decision** is now four numbered steps: discussion, outcome, decision wording, follow-up actions.
 - **What happens now** box under the meeting stepper: numbered steps for the person's role at the current stage, and who the meeting is waiting on.
 - Minutes and the report download as **PDF** (fixes the blank screen phones show for the Word file). Word stays as a secondary button.
@@ -56,8 +56,13 @@ On claude.ai the file does nothing. Real committee work uses the claude.ai versi
 - Name is now **WPC**. Explanatory captions are hidden. Every page has a back arrow and uses the full width.
 - **Requester**: one page, "My requests": figures for their own requests (open, approved, rejected, closed, withdrawn), the request form with supporting documents, and the request history with status and committee decision.
 - **Chairman / Member**: Home (item figures, then the meeting with "Present the agenda"), Agenda items, Review and signatures, Reports, History.
-- **Secretary**: Home (current and last meeting), Requests, Agenda items, Meetings, Dashboard, Actions, Review and signatures, Reports, History. Users and permissions stays as a small link under the menu, because the committee roster is set there.
+- **Secretary**: Home (current and last meeting), Requests, Agenda items, Meetings, Dashboard, Actions, Review and signatures, Reports, History.
 - Closed, withdrawn and rejected items leave the Agenda items list and appear in History.
 - Attachments from a request are copied to the agenda item when a secretary accepts it. In the GitHub demo attached files stay in the browser tab only.
 - The demo no longer offers "View as Viewer".
 - An organisation logo appears only when `img/logo.png` is published beside the page. The file is not in this repository.
+
+## v8 (2026-11-15)
+- "Users and permissions" page and menu link removed. Committee members and quorum are now a card at the bottom of the Meetings page (secretary only); the two data exports moved to the History page header.
+- Annual cost removed from every screen, form, presentation slide, request sheet and CSV export. Old stored values are ignored.
+- Visual restyle only (css/app.css tokens + "v8" block, fonts in index.html): light blue, powder blue, white and teal; Manrope for English and IBM Plex Sans Arabic for Arabic; light sidebar with teal active item; rounded cards; round icon tiles; powder-blue banners.
