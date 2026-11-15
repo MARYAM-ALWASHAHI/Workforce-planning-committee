@@ -124,7 +124,7 @@ export function dashboard(ctx) {
   const nm = nextMeeting(ctx);
   const last = meetingsArr(ctx).find(m => m.id !== nm?.id && !["preparation", "agenda_issued"].includes(m.status));
   const none = `<section class="hero empty"><div class="hero-main"><span class="eyebrow">${sec || ctx.role === "Chairman" ? "Current meeting" : "Next meeting"}</span><h2>No meeting is planned</h2>${sec ? `<div class="hero-actions"><button type="button" class="btn mark" data-action="meeting.new">${icon("plus")}<span>New meeting</span></button></div>` : ""}</div></section>`;
-  const head = `<header class="ph home-h"><div class="ph-row"><div class="ph-title"><h1>Home</h1></div>${sec ? `<div class="ph-actions">${btn("New agenda item", "item.new", { ic: "plus" })}${btn("New meeting", "meeting.new", { kind: "primary", ic: "plus" })}</div>` : ""}</div></header>`;
+  const head = `<section class="welcome" aria-label="Welcome"><div class="welcome-t"><span>Welcome to</span><b>WPC</b><i></i><p>Plan today. Build tomorrow.</p></div></section><header class="ph home-h"><div class="ph-row"><div class="ph-title"><h1>Home</h1></div>${sec ? `<div class="ph-actions">${btn("New agenda item", "item.new", { ic: "plus" })}${btn("New meeting", "meeting.new", { kind: "primary", ic: "plus" })}</div>` : ""}</div></header>`;
   if (sec) return `${head}${nm ? meetingHero(ctx, nm, { label: "Current meeting" }) : none}${last ? meetingHero(ctx, last, { label: "Last meeting" }) : ""}`;
   const chair = ctx.role === "Chairman";
   return `${head}${itemTiles(ctx)}${nm ? meetingHero(ctx, nm, { label: chair ? "Current meeting" : "Next meeting", open: false }) : none}`;
