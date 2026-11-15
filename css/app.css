@@ -792,3 +792,20 @@ table.grid thead th:first-child { border-radius: 10px 0 0 10px; } table.grid the
   .welcome { min-height: 170px; padding: 20px; background: linear-gradient(90deg, #eef5fa 0%, rgba(238, 245, 250, .9) 45%, rgba(238, 245, 250, .25) 100%), url("../img/plant.jpg") right 62% / cover no-repeat, #dcecf5; }
   .welcome-t span { font-size: 20px; } .welcome-t b { font-size: 48px; } .welcome-t p { font-size: 15px; } .welcome-t i { margin: 8px 0; width: 64px; }
 }
+
+/* v8.2: the menu is hidden at every width and opens from the menu button; pages use the full width */
+.app { grid-template-columns: minmax(0, 1fr); }
+.side { position: fixed; z-index: 60; top: 0; bottom: 0; left: 0; width: min(300px, 86vw); height: auto; transform: translateX(-105%); visibility: hidden; padding-top: calc(26px + env(safe-area-inset-top, 0px)); padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }
+body.side-open .side { transform: none; visibility: visible; box-shadow: var(--shadow-lg); }
+body.side-open .side-scrim { display: block; position: fixed; inset: 0; z-index: 59; background: var(--scrim); }
+.topbar { display: flex; position: sticky; top: env(safe-area-inset-top, 0px); z-index: 30; height: 64px; align-items: center; justify-content: flex-start; gap: 14px; background: var(--surface); border-bottom: 1px solid var(--line); padding-left: max(20px, env(safe-area-inset-left, 0px)); padding-right: max(20px, env(safe-area-inset-right, 0px)); }
+.topbar .menu-btn { order: -1; all: unset; box-sizing: border-box; cursor: pointer; width: 44px; height: 44px; display: grid; place-items: center; color: var(--ink); border-radius: 12px; border: 1px solid var(--line); background: var(--surface); }
+.topbar .menu-btn:hover { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-hover); }
+.topbar .menu-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.topbar .brand { padding: 0; order: 0; }
+.topbar .brand-logo img { height: 36px; }
+.topbar .brand-mark { width: 34px; height: 34px; font-size: 10.5px; border-radius: 9px; }
+.topbar .brand-t b { font-size: 20px; }
+main { padding-left: max(24px, env(safe-area-inset-left, 0px)); padding-right: max(24px, env(safe-area-inset-right, 0px)); }
+@media (max-width: 900px) { main { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); } .topbar { height: var(--bar-h); } }
+.topbar .menu-btn { order: -1; }
