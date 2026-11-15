@@ -64,7 +64,7 @@ export function nextMeeting(ctx) {
 const agendaTotals = (ctx, m) => { const its = m.agenda.map(id => ctx.d.items[id]).filter(Boolean); return { n: its.length, hc: its.reduce((s, i) => s + (Number(i.hcRequested) || 0), 0), cost: its.reduce((s, i) => s + (Number(i.annualCost) || 0), 0), decided: its.filter(i => (ctx.d.minutes[`${m.id}__${i.id}`] || {}).outcome).length }; };
 
 /** What this person should do next, most urgent first. */
-function attention(ctx) {
+export function attention(ctx) {
   const out = [], sec = ctx.role === "Secretary";
   const row = (tone, ic, title, sub, attrs) => out.push(`<li><button type="button" class="todo ${tone}" ${attrs}><span class="todo-ic">${icon(ic)}</span><span class="todo-t"><b>${title}</b><span>${sub}</span></span>${icon("chevron")}</button></li>`);
   for (const t of myReviewTasks(ctx)) row("warn", "sign", t.role === "chairman" ? `Approve the minutes of ${esc(t.m.title)}` : `Sign the minutes of ${esc(t.m.title)}`, `Version ${t.m.version} is waiting for you`, `data-action="meeting.open" data-id="${esc(t.m.id)}"`);
@@ -81,7 +81,7 @@ function attention(ctx) {
     const unsched = itemsArr(ctx).filter(i => !i.archived && stageOf(ctx, i) === "Submitted").length;
     if (unsched) row("neutral", "items", `${plural(unsched, "item")} not on any agenda`, "Add to the next meeting", `data-action="nav.items" data-filter='{"stage":"Submitted","status":""}'`);
   }
-  const od = actionsArr(ctx).filter(a => isOverdue(a, ctx.today)).length;
+  const od = sec ? actionsArr(ctx).filter(a => isOverdue(a, ctx.today)).length : 0;
   if (od) row("bad", "clock", `${plural(od, "overdue action")}`, "Past the due date and not done", `data-action="nav.actions" data-filter='{"overdue":true}'`);
   return out;
 }
@@ -127,7 +127,41 @@ export function dashboard(ctx) {
   const head = `<section class="welcome" aria-label="Welcome"><div class="welcome-t"><span>Welcome to</span><b>WPC</b><i></i><p>Plan today. Build tomorrow.</p></div></section><header class="ph home-h"><div class="ph-row"><div class="ph-title"><h1>Home</h1></div>${sec ? `<div class="ph-actions">${btn("New agenda item", "item.new", { ic: "plus" })}${btn("New meeting", "meeting.new", { kind: "primary", ic: "plus" })}</div>` : ""}</div></header>`;
   if (sec) return `${head}${nm ? meetingHero(ctx, nm, { label: "Current meeting" }) : none}${last ? meetingHero(ctx, last, { label: "Last meeting" }) : ""}`;
   const chair = ctx.role === "Chairman";
-  return `${head}${itemTiles(ctx)}${nm ? meetingHero(ctx, nm, { label: chair ? "Current meeting" : "Next meeting", open: false }) : none}`;
+  return `${head}${itemTiles(ctx)}${nm ? meetingHero(ctx, nm, { label: chair ? "Current meeting" : "Next meeting", open: false }) : none}${chair ? chartCards(ctx) : ""}`;
+}
+
+/** The four charts shared by the secretary Dashboard and the Chairman home. */
+function chartCards(ctx) {
+  const items = itemsArr(ctx).filter(i => !i.archived);
+  const open = items.filter(i => !isHistoric(ctx, i)), closed = items.filter(i => i.status === "CLOSED");
+  const outcomes = outcomeCounts(ctx.d).filter(([, n]) => n);
+  const depts = DEPARTMENTS.map(d => [d, open.filter(i => i.dept === d).length]).filter(r => r[1]).sort((a, b) => b[1] - a[1]);
+  const F = f => esc(JSON.stringify(f));
+  /* items by category: donut + legend (the legend carries the numbers, so colour is never the only cue) */
+  const cats = Object.keys(CATEGORIES).map(c => ({ c, o: open.filter(i => i.category === c), cl: closed.filter(i => i.category === c).length })).map(x => ({ ...x, n: x.o.length + x.cl }));
+  const total = cats.reduce((s, x) => s + x.n, 0);
+  const R = 52, C = 2 * Math.PI * R; let acc = 0;
+  const donut = `<svg class="donut" viewBox="0 0 140 140" role="img" aria-label="Items by category, ${total} in total"><circle cx="70" cy="70" r="${R}" fill="none" stroke="var(--surface-alt)" stroke-width="18"/>${total ? cats.filter(x => x.n).map(x => { const len = (x.n / total) * C, seg = `<circle cx="70" cy="70" r="${R}" fill="none" stroke="${CAT_COLORS[x.c]}" stroke-width="18" stroke-dasharray="${Math.max(0, len - 2).toFixed(2)} ${(C - Math.max(0, len - 2)).toFixed(2)}" stroke-dashoffset="${(-acc).toFixed(2)}" transform="rotate(-90 70 70)"><title>${esc(x.c)}: ${x.n}</title></circle>`; acc += len; return seg; }).join("") : ""}<text x="70" y="68" text-anchor="middle" class="donut-n">${total}</text><text x="70" y="86" text-anchor="middle" class="donut-l">items</text></svg>`;
+  const link = (n, f, c) => n ? `<button class="count-link" data-action="nav.items" data-filter="${F(f)}" aria-label="${n} ${esc(c)} items">${n}</button>` : `<span class="zero">0</span>`;
+  const legend = `<table class="legend"><thead><tr><th scope="col">Category</th><th scope="col" class="num">Open</th><th scope="col" class="num">Closed</th><th scope="col" class="num">Positions</th></tr></thead><tbody>${cats.map(x => `<tr><td><span class="sw" style="background:${CAT_COLORS[x.c]}"></span>${esc(x.c)}</td><td class="num">${link(x.o.length, { cat: x.c, status: "open" }, x.c)}</td><td class="num">${link(x.cl, { cat: x.c, status: "CLOSED" }, x.c)}</td><td class="num">${x.o.reduce((n, i) => n + (Number(i.hcRequested) || 0), 0) || "—"}</td></tr>`).join("")}</tbody></table>`;
+
+  /* decisions per meeting, last six */
+  const held = meetingsArr(ctx).filter(m => Object.values(ctx.d.minutes).some(mn => mn.meetingId === m.id && mn.outcome)).slice(0, 6).reverse().map(m => ({ m, n: m.agenda.filter(id => (ctx.d.minutes[`${m.id}__${id}`] || {}).outcome).length }));
+  const maxN = Math.max(1, ...held.map(x => x.n));
+  const cols = held.length ? `<div class="cols-chart" role="list">${held.map(x => `<button type="button" role="listitem" class="col" data-action="meeting.open" data-id="${esc(x.m.id)}" title="${esc(x.m.title)}: ${plural(x.n, "decision")}"><span class="col-v">${x.n}</span><span class="col-bar" style="height:${Math.max(6, Math.round(100 * x.n / maxN))}%"></span><span class="col-l">${esc(monthLabel((x.m.date || "").slice(0, 7)))}</span></button>`).join("")}</div>` : `<p class="empty">No decisions recorded yet.</p>`;
+  const maxO = Math.max(1, ...outcomes.map(r => r[1]));
+  const outBars = outcomes.length ? `<div class="bars">${outcomes.map(([l, n]) => `<div class="bar-row static"><span class="bar-l">${badge(l, outcomeTone(l))}</span><span class="bar-t"><span class="bar-f ${outcomeTone(l)}" style="width:${(n / maxO) * 100}%"></span></span><span class="bar-n">${n}</span></div>`).join("")}</div>` : `<p class="empty">No decisions recorded yet.</p>`;
+  const maxD = Math.max(1, ...depts.map(r => r[1]));
+
+  return `  <div class="cols-3">
+    <section class="card"><div class="card-h"><h2>Items by category</h2></div><div class="donut-wrap">${donut}${legend}</div></section>
+    <section class="card"><div class="card-h"><h2>Decisions per meeting</h2><span class="hint">Last ${held.length || 6} meetings</span></div>${cols}</section>
+  </div>
+  <div class="cols-2">
+    <section class="card"><div class="card-h"><h2>Decisions by outcome</h2><span class="hint">All meetings</span></div>${outBars}</section>
+    <section class="card"><div class="card-h"><h2>Open items by department</h2><span class="hint">Select a department</span></div>
+      ${depts.length ? `<div class="bars">${depts.map(([d, n]) => `<button class="bar-row" data-action="nav.items" data-filter="${F({ dept: d, status: "open" })}"><span class="bar-l">${esc(d)}</span><span class="bar-t"><span class="bar-f" style="width:${(n / maxD) * 100}%"></span></span><span class="bar-n">${n}</span></button>`).join("")}</div>` : `<p class="empty">No open items.</p>`}</section>
+  </div>`;
 }
 
 /** Secretary dashboard: what needs attention, key figures and charts. */
@@ -155,29 +189,11 @@ export function overview(ctx) {
   /* pipeline */
   const flow = `<ol class="flow">${stageCounts.filter(([s]) => s !== "Withdrawn").map(([s, n]) => `<li><button type="button" class="flow-b ${n ? "" : "zero"}" data-action="nav.items" data-filter="${F({ stage: s, status: "" })}" ${n ? "" : "disabled"} aria-label="${n} ${esc(s)}"><b>${n}</b><span>${esc(s)}</span></button></li>`).join("")}</ol>`;
 
-  /* items by category: donut + legend (the legend carries the numbers, so colour is never the only cue) */
-  const cats = Object.keys(CATEGORIES).map(c => ({ c, o: open.filter(i => i.category === c), cl: closed.filter(i => i.category === c).length })).map(x => ({ ...x, n: x.o.length + x.cl }));
-  const total = cats.reduce((s, x) => s + x.n, 0);
-  const R = 52, C = 2 * Math.PI * R; let acc = 0;
-  const donut = `<svg class="donut" viewBox="0 0 140 140" role="img" aria-label="Items by category, ${total} in total"><circle cx="70" cy="70" r="${R}" fill="none" stroke="var(--surface-alt)" stroke-width="18"/>${total ? cats.filter(x => x.n).map(x => { const len = (x.n / total) * C, seg = `<circle cx="70" cy="70" r="${R}" fill="none" stroke="${CAT_COLORS[x.c]}" stroke-width="18" stroke-dasharray="${Math.max(0, len - 2).toFixed(2)} ${(C - Math.max(0, len - 2)).toFixed(2)}" stroke-dashoffset="${(-acc).toFixed(2)}" transform="rotate(-90 70 70)"><title>${esc(x.c)}: ${x.n}</title></circle>`; acc += len; return seg; }).join("") : ""}<text x="70" y="68" text-anchor="middle" class="donut-n">${total}</text><text x="70" y="86" text-anchor="middle" class="donut-l">items</text></svg>`;
-  const link = (n, f, c) => n ? `<button class="count-link" data-action="nav.items" data-filter="${F(f)}" aria-label="${n} ${esc(c)} items">${n}</button>` : `<span class="zero">0</span>`;
-  const legend = `<table class="legend"><thead><tr><th scope="col">Category</th><th scope="col" class="num">Open</th><th scope="col" class="num">Closed</th><th scope="col" class="num">Positions</th></tr></thead><tbody>${cats.map(x => `<tr><td><span class="sw" style="background:${CAT_COLORS[x.c]}"></span>${esc(x.c)}</td><td class="num">${link(x.o.length, { cat: x.c, status: "open" }, x.c)}</td><td class="num">${link(x.cl, { cat: x.c, status: "CLOSED" }, x.c)}</td><td class="num">${x.o.reduce((n, i) => n + (Number(i.hcRequested) || 0), 0) || "—"}</td></tr>`).join("")}</tbody></table>`;
-
-  /* decisions per meeting, last six */
-  const held = meetingsArr(ctx).filter(m => Object.values(ctx.d.minutes).some(mn => mn.meetingId === m.id && mn.outcome)).slice(0, 6).reverse().map(m => ({ m, n: m.agenda.filter(id => (ctx.d.minutes[`${m.id}__${id}`] || {}).outcome).length }));
-  const maxN = Math.max(1, ...held.map(x => x.n));
-  const cols = held.length ? `<div class="cols-chart" role="list">${held.map(x => `<button type="button" role="listitem" class="col" data-action="meeting.open" data-id="${esc(x.m.id)}" title="${esc(x.m.title)}: ${plural(x.n, "decision")}"><span class="col-v">${x.n}</span><span class="col-bar" style="height:${Math.max(6, Math.round(100 * x.n / maxN))}%"></span><span class="col-l">${esc(monthLabel((x.m.date || "").slice(0, 7)))}</span></button>`).join("")}</div>` : `<p class="empty">No decisions recorded yet.</p>`;
-  const maxO = Math.max(1, ...outcomes.map(r => r[1]));
-  const outBars = outcomes.length ? `<div class="bars">${outcomes.map(([l, n]) => `<div class="bar-row static"><span class="bar-l">${badge(l, outcomeTone(l))}</span><span class="bar-t"><span class="bar-f ${outcomeTone(l)}" style="width:${(n / maxO) * 100}%"></span></span><span class="bar-n">${n}</span></div>`).join("")}</div>` : `<p class="empty">No decisions recorded yet.</p>`;
-  const maxD = Math.max(1, ...depts.map(r => r[1]));
-
   /* feeds */
   const latest = Object.values(ctx.d.minutes).filter(mn => mn.outcome && ctx.d.meetings[mn.meetingId] && ctx.d.items[mn.itemId]).map(mn => ({ mn, m: ctx.d.meetings[mn.meetingId], it: ctx.d.items[mn.itemId] })).sort((a, b) => (b.m.date || "").localeCompare(a.m.date || "")).slice(0, 6);
   const due = acts.filter(isActionOpen).sort((a, b) => (a.due || "").localeCompare(b.due || "")).slice(0, 6);
 
   return `${pageHeader({ title: "Dashboard" })}
-  <section class="card attention"><div class="card-h"><h2>Needs your attention</h2>${todo.length ? `<span class="pill">${todo.length}</span>` : ""}</div>
-    ${todo.length ? `<ul class="todos">${todo.join("")}</ul>` : `<div class="all-clear">${icon("check")}<b>You are up to date</b><span>Nothing is waiting for you right now.</span></div>`}</section>
   <section class="kpi-strip" aria-label="Key figures">
     ${kpi("Open items", open.length, `${plural(hc.requested, "position")} requested in total`, "items", `data-action="nav.items" data-filter="${F({ status: "open" })}"`)}
     ${kpi("Closed items", closed.length, "Follow-up complete, evidence recorded", "check", `data-action="nav.items" data-filter="${F({ status: "CLOSED" })}"`, "ok")}
@@ -185,15 +201,7 @@ export function overview(ctx) {
     ${kpi("Pending signatures", pendSigs, `Across ${plural(review.length, "set")} of minutes under review`, "sign", `data-action="nav.items" data-filter="${F({ status: "", pending: true })}"`, pendSigs ? "warn" : "")}
   </section>
   <section class="card"><div class="card-h"><h2>Where every item stands</h2><span class="hint">Each item is counted once. Select a stage to see its items.</span></div>${flow}</section>
-  <div class="cols-3">
-    <section class="card"><div class="card-h"><h2>Items by category</h2></div><div class="donut-wrap">${donut}${legend}</div></section>
-    <section class="card"><div class="card-h"><h2>Decisions per meeting</h2><span class="hint">Last ${held.length || 6} meetings</span></div>${cols}</section>
-  </div>
-  <div class="cols-2">
-    <section class="card"><div class="card-h"><h2>Decisions by outcome</h2><span class="hint">All meetings</span></div>${outBars}</section>
-    <section class="card"><div class="card-h"><h2>Open items by department</h2><span class="hint">Select a department</span></div>
-      ${depts.length ? `<div class="bars">${depts.map(([d, n]) => `<button class="bar-row" data-action="nav.items" data-filter="${F({ dept: d, status: "open" })}"><span class="bar-l">${esc(d)}</span><span class="bar-t"><span class="bar-f" style="width:${(n / maxD) * 100}%"></span></span><span class="bar-n">${n}</span></button>`).join("")}</div>` : `<p class="empty">No open items.</p>`}</section>
-  </div>
+  ${chartCards(ctx)}
   <section class="card"><div class="card-h"><h2>Project charter measures</h2><span class="hint">From the WPC Process Automation charter</span></div>
     <div class="kpi-strip inner">
       ${stat("Request to decision", k.cycleDays == null ? "—" : `${k.cycleDays} days`, k.decidedCount ? `Average over ${plural(k.decidedCount, "decided item")}` : "No item decided yet")}

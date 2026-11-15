@@ -63,14 +63,14 @@ export function reportsView(ctx) {
     ${stat("Meetings held", r.meetings.length)}
     ${stat("Decisions recorded", r.decisions.length, `${r.finals.length} final`)}
     ${stat("Positions approved", r.hcApproved)}
-    ${stat("Request to decision", r.avgCycle == null ? "—" : `${r.avgCycle} d`, "Average, final decisions")}
+    ${stat("Request to decision (days)", r.avgCycle == null ? "—" : r.avgCycle, "Average, final decisions")}
     ${stat("Items closed", r.closed.length, `${r.openNow} open today`)}
   </section>
   <div class="cols-2">
     <section class="card"><div class="card-h"><h2>Decisions by outcome</h2>${ctx.s.downloads ? btn("Decision log (CSV)", "report.csv", { kind: "ghost", ic: "download", data: { kind: "decisions" } }) : ""}</div>
       ${tbl(["Outcome", "Count"], r.outcomes.filter(([, n]) => n).map(([o, n]) => `<tr><td>${badge(o, outcomeTone(o))}</td><td class="num">${n}</td></tr>`), "No decisions recorded in this period.")}</section>
-    <section class="card"><div class="card-h"><h2>Follow-up by responsible</h2>${ctx.s.downloads ? btn("Actions (CSV)", "report.csv", { kind: "ghost", ic: "download", data: { kind: "actions" } }) : ""}</div>
-      ${tbl(["Responsible", "Open", "Overdue", "Done"], r.owners.map(o => `<tr><td>${esc(o.owner)}</td><td class="num">${o.open}</td><td class="num">${o.overdue ? `<b class="t-bad">${o.overdue}</b>` : 0}</td><td class="num">${o.done}</td></tr>`), "No actions in this period.")}</section>
+    ${ctx.role === "Secretary" ? `<section class="card"><div class="card-h"><h2>Follow-up by responsible</h2>${ctx.s.downloads ? btn("Actions (CSV)", "report.csv", { kind: "ghost", ic: "download", data: { kind: "actions" } }) : ""}</div>
+      ${tbl(["Responsible", "Open", "Overdue", "Done"], r.owners.map(o => `<tr><td>${esc(o.owner)}</td><td class="num">${o.open}</td><td class="num">${o.overdue ? `<b class="t-bad">${o.overdue}</b>` : 0}</td><td class="num">${o.done}</td></tr>`), "No actions in this period.")}</section>` : ""}
   </div>
   <section class="card"><div class="card-h"><h2>Decision log</h2><span class="hint">${r.decisions.length} decisions</span></div>
     ${tbl(["Meeting", "Item", "Department", "Outcome", "Positions", "Decision"], r.decisions.map(d => `<tr><td>${fmtDate(d.m.date)}<div class="hint">${esc(d.m.ref)}</div></td><td><span class="ref">${esc(d.it.ref)}</span><div>${esc(d.it.title)}</div></td><td>${esc(d.it.dept)}</td><td>${d.mn.outcome ? badge(d.mn.outcome, outcomeTone(d.mn.outcome)) : "—"}</td><td class="num">${d.mn.hcApproved ?? "—"}</td><td>${esc(d.mn.decision || "")}</td></tr>`), "No decisions recorded in this period.")}</section>

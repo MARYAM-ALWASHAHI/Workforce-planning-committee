@@ -97,6 +97,10 @@ function renderShell(c) {
   const NAV = navFor(c.role);
   document.getElementById("nav").innerHTML = NAV.map(n => link(n)).join("");
   document.getElementById("tabbar").innerHTML = NAV.slice(0, 4).map(n => link(n, true)).join("") + `<button type="button" data-action="side.toggle" aria-controls="side">${icon("more")}<span>More</span>${counts.review || counts.requests ? `<span class="nav-count">${(counts.review || 0) + (counts.requests || 0)}</span>` : ""}</button>`;
+  const notes = V.attention(c);
+  const bell = document.getElementById("bell");
+  if (bell) bell.innerHTML = `<button type="button" class="bell-btn" data-action="bell.toggle" aria-haspopup="true" aria-expanded="false" aria-label="Notifications${notes.length ? `, ${notes.length} new` : ""}">${icon("bell")}${notes.length ? `<span class="bell-n">${notes.length}</span>` : ""}</button>
+    <div class="bell-menu" id="bell-menu" hidden><div class="bell-h"><b>Notifications</b>${notes.length ? `<span class="pill">${notes.length}</span>` : ""}</div>${notes.length ? `<ul class="todos">${notes.join("")}</ul>` : `<p class="bell-empty">No notifications.</p>`}</div>`;
   const u = document.getElementById("user");
   u.innerHTML = state.session.me ? `<span class="avatar">${esc((state.session.me.name || "You").split(/\s+/).map(w => w[0]).join("").slice(0, 2).toUpperCase())}</span><span class="u-meta"><span class="u-name"></span><span class="u-role">${esc(c.role)}</span></span>` : "";
   const n = u.querySelector(".u-name"); if (n) n.textContent = state.session.me?.name || "You";
@@ -141,6 +145,7 @@ function refreshItemPanel() {
 /* ====================================================================== */
 const COMMANDS = {
   "layer.close": () => { closePanel(); ui.openItem = null; },
+  "bell.toggle": el => { const m = document.getElementById("bell-menu"); m.hidden = !m.hidden; el.setAttribute("aria-expanded", String(!m.hidden)); },
   "side.toggle": () => document.body.classList.toggle("side-open"),
   "side.close": () => document.body.classList.remove("side-open"),
   "nav.go": el => go(el.dataset.to),
@@ -752,3 +757,6 @@ ${state.session.me?.name || "WPC Secretary"}`;
   const sync = () => { document.getElementById("em-outlook").href = owa(f.to.value, f.subject.value, f.body.value); document.getElementById("em-open").href = `mailto:${encodeURIComponent(f.to.value.split(/[;,\s]+/).filter(Boolean).join(","))}?subject=${encodeURIComponent(f.subject.value)}&body=${encodeURIComponent(f.body.value)}`; };
   f.addEventListener("input", sync);
 }
+
+/* notifications menu closes when the click lands outside it */
+document.addEventListener("click", e => { const m = document.getElementById("bell-menu"); if (m && !m.hidden && !e.target.closest("#bell")) { m.hidden = true; document.querySelector(".bell-btn")?.setAttribute("aria-expanded", "false"); } });

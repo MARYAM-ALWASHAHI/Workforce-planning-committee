@@ -34,6 +34,7 @@ const P = {
   chevron: "M6 4l4 4-4 4",
   back: "M10 4L6 8l4 4",
   alert: "M8 2l6.5 11.5h-13zM8 6.5v3M8 11.5h.01",
+  bell: "M4 11.5V7.2a4 4 0 0 1 8 0v4.3l1.2 1.3H2.8zM6.6 14a1.5 1.5 0 0 0 2.8 0",
   download: "M8 2v8M5 7l3 3 3-3M2 13h12",
   archive: "M2 3h12v3H2zM3 6v8h10V6M6.5 9h3",
   edit: "M10.5 2.5l3 3L6 13H3v-3z",

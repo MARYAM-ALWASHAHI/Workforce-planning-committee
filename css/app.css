@@ -809,3 +809,15 @@ body.side-open .side-scrim { display: block; position: fixed; inset: 0; z-index:
 main { padding-left: max(24px, env(safe-area-inset-left, 0px)); padding-right: max(24px, env(safe-area-inset-right, 0px)); }
 @media (max-width: 900px) { main { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); } .topbar { height: var(--bar-h); } }
 .topbar .menu-btn { order: -1; }
+
+/* v8.3: notifications bell in the top bar */
+.topbar .bell { order: 5; margin-left: auto; position: relative; }
+.bell-btn { all: unset; box-sizing: border-box; cursor: pointer; position: relative; width: 44px; height: 44px; display: grid; place-items: center; color: var(--ink); border-radius: 12px; border: 1px solid var(--line); background: var(--surface); }
+.bell-btn:hover { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-hover); }
+.bell-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.bell-btn .ic { width: 21px; height: 21px; }
+.bell-n { position: absolute; top: -6px; right: -6px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px; background: var(--bad); color: #fff; font: 700 11.5px/20px var(--display); text-align: center; }
+.bell-menu { position: absolute; z-index: 40; right: 0; top: calc(100% + 10px); width: min(420px, calc(100vw - 32px)); max-height: min(70vh, 520px); overflow-y: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.bell-h { display: flex; align-items: center; justify-content: space-between; font: 700 var(--fs-md) var(--display); color: var(--ink); }
+.bell-empty { color: var(--text-2); font-size: var(--fs-sm); padding: 8px 0; }
+.bell-menu[hidden] { display: none; }

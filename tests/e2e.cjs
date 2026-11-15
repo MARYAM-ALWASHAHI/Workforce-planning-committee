@@ -61,6 +61,7 @@ const expect = (cond, msg) => { if (!cond) throw new Error(msg); };
       expect((await page.textContent(".pager")).includes("1–5 of 5"), "pager text");
     });
     await step("New item: validation blocks an empty form", async () => {
+      await page.goto("http://localhost:8765/test.html#items"); await page.waitForSelector('[data-action="item.new"]');
       await page.click('[data-action="item.new"]');
       await page.fill("#title", "");
       await page.click('.panel [type="submit"]');
