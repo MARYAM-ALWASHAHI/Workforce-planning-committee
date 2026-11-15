@@ -41,7 +41,7 @@ const expect = (cond, msg) => { if (!cond) throw new Error(msg); };
 
   try {
     await step("Dashboard loads with live figures", async () => {
-      await page.goto("http://localhost:8765/test.html#dashboard");
+      await page.goto("http://localhost:8765/test.html#overview");
       await page.waitForSelector(".kpi-strip");
       const v = await page.$$eval(".kpi-v", n => n.map(x => x.textContent));
       expect(v[0] === "4" && v[1] === "1" && v[2] === "1", `KPIs were ${v}`);
@@ -297,22 +297,21 @@ const expect = (cond, msg) => { if (!cond) throw new Error(msg); };
       const p2 = await browser.newPage({ viewport: { width: 1360, height: 900 } });
       p2.on("pageerror", e => errors.push(e.message));
       await p2.addInitScript(() => { window.__ME = { id: "u_req", name: "Dept Requester", editor: false, write: true }; });
-      await p2.goto("http://localhost:8765/test.html#requests"); await p2.waitForSelector('[data-action="request.new"]');
+      await p2.goto("http://localhost:8765/test.html#dashboard"); await p2.waitForSelector("#request-card form");
       expect((await p2.textContent(".u-role")).includes("Requester"), "role Requester");
+      expect((await p2.$$eval("#nav a", n => n.length)) === 1, "requester sees one page only");
       expect(!(await p2.textContent("main")).includes("Safety Officer"), "cannot see others' requests");
-      await p2.click('[data-action="request.new"]');
-      const scroll = await p2.evaluate(() => { const pn = document.querySelector(".panel"); pn.scrollTop = 1e6; const r = document.querySelector('.panel [type="submit"]').getBoundingClientRect(); return { oy: getComputedStyle(pn).overflowY, visible: r.bottom <= innerHeight && r.top >= 0 }; });
-      expect(/auto|scroll/.test(scroll.oy) && scroll.visible, `submit button not reachable: ${JSON.stringify(scroll)}`);
       await p2.fill("#title", "Two lab analysts for night shift"); await p2.selectOption("#dept", "Quality"); await p2.fill("#owner", "Quality Manager");
       await p2.fill("#request", "Two analysts for the new night shift sampling."); await p2.fill("#hcRequested", "2");
-      await p2.click('.panel [type="submit"]'); await p2.waitForTimeout(300);
+      await p2.click('#request-card [type="submit"]'); await p2.waitForTimeout(300);
+      expect((await p2.textContent("#tbl-requests")).includes("Two lab analysts"), "request shows in the history");
       const r = await p2.evaluate(() => window.__mockStore["requests/u_req"]);
       expect(r && Object.values(r)[0].hcRequested === 2, `stored ${JSON.stringify(r)}`);
       await p2.close();
     });
 
     /* responsive + accessibility */
-    for (const [w, h, route] of [[390, 844, "dashboard"], [390, 844, "items"], [390, 844, "meetings"], [390, 844, "requests"], [390, 844, "reports"], [820, 1100, "dashboard"]]) {
+    for (const [w, h, route] of [[390, 844, "dashboard"], [390, 844, "items"], [390, 844, "meetings"], [390, 844, "requests"], [390, 844, "reports"], [390, 844, "overview"], [820, 1100, "dashboard"]]) {
       await step(`No horizontal page scroll at ${w}px on ${route}`, async () => {
         await page.setViewportSize({ width: w, height: h });
         await page.goto(`http://localhost:8765/test.html#${route}`); await page.waitForTimeout(400);
@@ -321,7 +320,7 @@ const expect = (cond, msg) => { if (!cond) throw new Error(msg); };
       });
     }
     await page.setViewportSize({ width: 1360, height: 900 });
-    for (const route of ["dashboard", "items", "meetings", "requests", "review", "records", "reports", "admin"]) {
+    for (const route of ["dashboard", "overview", "items", "meetings", "requests", "review", "records", "reports", "admin"]) {
       await step(`Accessibility (axe, WCAG 2 AA) on ${route}`, async () => {
         await page.goto(`http://localhost:8765/test.html#${route}`); await page.waitForTimeout(400);
         if (route === "meetings") { await page.click('[data-action="meeting.open"] >> nth=0').catch(() => {}); await page.waitForTimeout(200); }
@@ -331,7 +330,7 @@ const expect = (cond, msg) => { if (!cond) throw new Error(msg); };
       });
     }
     await step("Performance: dashboard renders 300 items under 300 ms", async () => {
-      await page.goto("http://localhost:8765/test.html#dashboard"); await page.waitForSelector(".kpi-strip");
+      await page.goto("http://localhost:8765/test.html#overview"); await page.waitForSelector(".kpi-strip");
       const ms = await page.evaluate(async () => {
         const s = window.__mockStore; for (let i = 0; i < 300; i++) s[`items/p${i}`] = { id: `p${i}`, ref: `WPC-2026-${500 + i}`, title: `Load test item ${i}`, category: "Other", sub: "Other", dept: "HR", owner: "HR", request: "x", status: i % 3 ? "OPEN" : "CLOSED" };
         const t = performance.now(); window.__mockFire(); await new Promise(r => setTimeout(r, 0)); await new Promise(r => requestAnimationFrame(r)); return performance.now() - t;

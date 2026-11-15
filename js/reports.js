@@ -1,5 +1,5 @@
 /**
- * WPC Hub — reports for a chosen period. Pure functions: reportData(ctx, from, to) gathers the figures,
+ * WPC — reports for a chosen period. Pure functions: reportData(ctx, from, to) gathers the figures,
  * reportsView renders them, reportWord / reportCsv turn them into files.
  */
 import { OUTCOMES, isFinalOutcome, isActionOpen, isOverdue, daysBetween, isItemOpen, ACTION_LABELS } from "./domain.js";
@@ -77,7 +77,7 @@ export function reportsView(ctx) {
   <section class="card"><div class="card-h"><h2>Meetings</h2></div>
     ${tbl(["Date", "Meeting", "Items", "Present", "Minutes"], r.meetings.map(m => `<tr><td>${fmtDate(m.date)}</td><td>${esc(m.title)}<div class="hint">${esc(m.ref)}</div></td><td class="num">${m.agenda.length}</td><td class="num">${Object.values(m.attendance || {}).filter(s => s === "Present").length || "—"}</td><td>${m.status === "archived" ? badge(`Final v${m.version}`, "ok") : m.version ? badge(`v${m.version} under review`, "warn") : badge("Not circulated", "neutral")}</td></tr>`), "No meetings in this period.")}</section>
   <section class="card"><div class="card-h"><h2>Activity log</h2>${ctx.s.downloads ? btn("Activity log (CSV)", "report.csv", { kind: "ghost", ic: "download", data: { kind: "audit" } }) : ""}</div>
-    <p class="hint">Every change made in WPC Hub, newest first. ${r.audit.length} entries in this period${r.audit.length > 15 ? "; the 15 latest are shown, the CSV has all" : ""}.</p>
+    <p class="hint">Every change made in WPC, newest first. ${r.audit.length} entries in this period${r.audit.length > 15 ? "; the 15 latest are shown, the CSV has all" : ""}.</p>
     ${tbl(["When", "Who", "Record", "What"], r.audit.slice(0, 15).map(e => `<tr><td>${fmtDateTime(e.at)}</td><td>${esc(ctx.name(e.by))}</td><td><span class="ref">${esc(e.ref || e.entity)}</span></td><td>${esc(e.action)}${e.detail ? `<div class="hint">${esc(e.detail)}</div>` : ""}</td></tr>`), "No activity in this period.")}</section>`;
 }
 
@@ -98,7 +98,7 @@ export function reportWord(ctx) {
   const t = (head, rows) => rows.length ? `<table><tr>${head.map(h => `<th>${h}</th>`).join("")}</tr>${rows.join("")}</table>` : "<p>None in this period.</p>";
   return { filename: `wpc-report-${from}-to-${to}.doc`, data: `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>WPC report</title>
 <style>body{font-family:Arial,sans-serif;font-size:10.5pt;color:#14202B}h1{font-size:16pt;color:#0B2A3C}h2{font-size:12pt;color:#0B6E69;margin-top:16pt;border-bottom:1px solid #C6CFD7}table{border-collapse:collapse;width:100%}td,th{border:1px solid #C6CFD7;padding:4pt;vertical-align:top;text-align:left}th{background:#EEF2F5}.small{font-size:8.5pt;color:#485765}</style></head><body>
-<p class="small">Workforce Planning Committee · Generated ${esc(new Date().toLocaleString("en-GB"))} from WPC Hub</p>
+<p class="small">Workforce Planning Committee · Generated ${esc(new Date().toLocaleString("en-GB"))} from WPC</p>
 <h1>Committee report: ${esc(fmtDate(from))} to ${esc(fmtDate(to))}</h1>
 <h2>Summary</h2>${t(["Measure", "Value"], [["Requests received", r.received.length], ["Positions requested", r.hcRequested], ["Meetings held", r.meetings.length], ["Decisions recorded", r.decisions.length], ["Final decisions", r.finals.length], ["Positions approved", r.hcApproved], ["Average days, request to final decision", r.avgCycle ?? "—"], ["Items closed", r.closed.length], ["Items open today", r.openNow], ["Open actions", r.actionsOpen], ["Overdue actions", r.actionsOverdue]].map(([a, b]) => `<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`))}
 <h2>Decisions by outcome</h2>${t(["Outcome", "Count"], r.outcomes.filter(([, n]) => n).map(([o, n]) => `<tr><td>${esc(o)}</td><td>${n}</td></tr>`))}

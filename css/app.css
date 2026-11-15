@@ -1,4 +1,4 @@
-/* WPC Hub — stylesheet.
+/* WPC — stylesheet.
    Layers: 1 tokens · 2 base · 3 shell · 4 components · 5 home · 6 meetings · 7 documents and presenting · 8 responsive.
    One look, by choice: a light workspace with a deep navy frame. The app does not follow the device's dark mode,
    so the committee sees the same screen on every laptop, phone and projector. */
@@ -81,7 +81,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .stage { min-width: 0; display: flex; flex-direction: column; }
 .topbar { display: none; }
 .tabbar { display: none; }
-main { padding-block: 28px 48px; padding-left: max(32px, env(safe-area-inset-left, 0px)); padding-right: max(32px, env(safe-area-inset-right, 0px)); display: flex; flex-direction: column; gap: var(--sp-4); min-width: 0; width: 100%; max-width: 1360px; margin: 0 auto; outline: none; }
+main { padding-block: 28px 48px; padding-left: max(32px, env(safe-area-inset-left, 0px)); padding-right: max(32px, env(safe-area-inset-right, 0px)); display: flex; flex-direction: column; gap: var(--sp-4); min-width: 0; width: 100%; outline: none; }
 main:focus, main:focus-visible { outline: none; }
 
 /* 4. Components --------------------------------------------------------- */
@@ -296,7 +296,7 @@ label.chk input, .fb.chk input { height: 18px; width: 18px; accent-color: var(--
 .bar-n { text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; }
 
 /* 5. Home --------------------------------------------------------------- */
-.home-top { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(300px, 1fr); gap: var(--sp-4); align-items: stretch; }
+.home-top { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); align-items: stretch; }
 .hero { position: relative; overflow: hidden; background: var(--navy-900); color: var(--on-navy); border-radius: 22px; padding: 28px; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 28px; box-shadow: var(--shadow-lg); }
 .hero::before, .hero::after { content: ""; position: absolute; border-radius: 50%; border: 1px solid var(--navy-line); pointer-events: none; }
 .hero::before { width: 460px; height: 460px; right: -170px; top: -230px; }
@@ -577,7 +577,7 @@ body.presenting { overflow: hidden; }
 /* Demo banner (GitHub Pages demo only; never shown on claude.ai) */
 .demo-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--sp-4); padding-block: 8px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); background: var(--mark-soft); color: var(--text); border-bottom: 1px solid #ecd9a8; font-size: var(--fs-xs); }
 .demo-bar b { color: var(--mark-ink); text-transform: uppercase; letter-spacing: .08em; font-size: 11.5px; }
-.demo-bar span { flex: 1 1 240px; min-width: 0; }
+.demo-bar b { margin-right: auto; }
 .demo-bar label { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; }
 .demo-bar select { height: 32px; font-size: var(--fs-xs); }
 .demo-bar button { font: 600 var(--fs-xs) var(--font); min-height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); cursor: pointer; }
@@ -661,3 +661,29 @@ body.presenting { overflow: hidden; }
   .pr-tile { flex: 1 1 140px; min-width: 0; padding: 14px 16px; }
   .cols-chart { height: 180px; gap: 4px; } .col-l { font-size: 10.5px; }
 }
+
+/* ---------- v7: role pages, back arrow, logo, no captions ---------- */
+/* Explanatory captions are hidden by request. Data lines inside tables and feeds stay. */
+p.hint, .card-h .hint, .kpi-n, .field .hint, .upload + .hint, .ph-title .sub, .hero.empty .hero-meta { display: none; }
+.back-btn { all: unset; box-sizing: border-box; flex: none; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--text); cursor: pointer; box-shadow: var(--shadow); }
+.back-btn:hover { border-color: var(--accent); color: var(--accent); }
+.back-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.back-btn svg { width: 18px; height: 18px; }
+.ph-row > .back-btn { align-self: center; margin-right: 4px; }
+.ph-row > .back-btn + .ph-title { flex: 1 1 auto; }
+.crumbs.with-back { align-items: center; gap: 10px; }
+.kpi-strip.five { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.kpi.bad .kpi-ic { color: var(--bad, #9b1c1c); }
+main > .hero + .hero { margin-top: 0; }
+.side nav a.nav-min { margin-top: 14px; font-size: var(--fs-xs); }
+.brand { flex-wrap: wrap; }
+.brand-logo { flex: 1 0 100%; background: #fff; border-radius: 12px; padding: 8px 12px; display: flex; align-items: center; }
+.brand-logo[hidden] { display: none; }
+.brand-logo img { display: block; height: 44px; width: auto; max-width: 100%; }
+.brand-logo:not([hidden]) + .brand-mark { display: none; }
+.topbar .brand { flex-wrap: nowrap; }
+.topbar .brand-logo { flex: none; padding: 4px 8px; border-radius: 8px; } .topbar .brand-logo img { height: 26px; }
+.docs.mini { margin-top: 6px; } .docs.mini li { padding: 2px 0; border: 0; font-size: var(--fs-xs); }
+.note-demo { font-size: var(--fs-xs); color: var(--mark-ink); margin-top: 4px; }
+#request-card .form { margin-top: 4px; }
+@media (max-width: 900px) { .kpi-strip.five { grid-template-columns: repeat(2, minmax(0, 1fr)); } .back-btn { width: 36px; height: 36px; } }

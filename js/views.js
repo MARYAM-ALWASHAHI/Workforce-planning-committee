@@ -1,5 +1,5 @@
 /**
- * WPC Hub — views. Each view is a pure function (ctx) => HTML string.
+ * WPC — views. Each view is a pure function (ctx) => HTML string.
  * ctx is built in app.js: { d: data, s: session, ui, role, today, name(uid), ... }
  */
 import {
@@ -8,7 +8,7 @@ import {
   canEditAgenda, canEditMinutes, daysBetween, diffSnapshots, buildSnapshot,
   OUTCOMES, BUDGETED, ATTENDANCE, charterKpis, outcomeCounts, headcountTotals, latestOutcome, quorumState, findDuplicates,
 } from "./domain.js";
-import { esc, icon, badge, btn, pageHeader, dataTable, field, msg, fmtDate, fmtDateTime, monthLabel, panelHead } from "./ui.js";
+import { esc, icon, badge, btn, pageHeader, backBtn, dataTable, field, msg, fmtDate, fmtDateTime, monthLabel, panelHead } from "./ui.js";
 
 /* ---------- shared fragments ---------- */
 const itemsArr = ctx => Object.values(ctx.d.items);
@@ -23,7 +23,7 @@ function actionBadge(a, today) {
   if (isOverdue(a, today)) return badge(`Overdue ${daysBetween(a.due, today)}d`, "bad");
   return badge(ACTION_LABELS[a.status] || "Open", a.status === "IN_PROGRESS" ? "info" : "neutral");
 }
-const fileUrl = id => "/_blob/" + id;
+import { fileUrl } from "./store.js";
 export const safeUrl = u => (typeof u === "string" && /^https:\/\/[^\s"'<>]+$/i.test(u.trim()) ? u.trim() : "");
 const hostOf = u => { try { return new URL(u).hostname; } catch (_) { return ""; } };
 const fmtSize = n => n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
@@ -87,9 +87,54 @@ function attention(ctx) {
   return out;
 }
 
-export function dashboard(ctx) {
+
+/* ---------- item results and role homes ---------- */
+const APPROVED = ["Approved", "Approved with conditions", "Endorsed by circulation"];
+export const itemResult = (ctx, it) => latestOutcome(it, ctx.d)?.mn.outcome || "";
+/** Closed, withdrawn and rejected items live in Historical records, not in the working list. */
+export const isHistoric = (ctx, it) => it.status === "CLOSED" || it.status === "WITHDRAWN" || itemResult(ctx, it) === "Rejected";
+const tile = (label, n, ic, tone = "", attrs = "") => attrs
+  ? `<button type="button" class="kpi ${tone}" ${attrs}><span class="kpi-ic">${icon(ic)}</span><span class="kpi-l">${esc(label)}</span><span class="kpi-v">${n}</span></button>`
+  : `<div class="kpi static ${tone}"><span class="kpi-ic">${icon(ic)}</span><span class="kpi-l">${esc(label)}</span><span class="kpi-v">${n}</span></div>`;
+function itemTiles(ctx) {
   const items = itemsArr(ctx).filter(i => !i.archived);
-  const open = items.filter(isItemOpen), closed = items.filter(i => i.status === "CLOSED");
+  const F = f => esc(JSON.stringify(f));
+  return `<section class="kpi-strip" aria-label="Items">
+    ${tile("Open items", items.filter(i => !isHistoric(ctx, i)).length, "items", "", `data-action="nav.items" data-filter="${F({ status: "open" })}"`)}
+    ${tile("Closed items", items.filter(i => i.status === "CLOSED").length, "archive", "", `data-action="nav.go" data-to="records"`)}
+    ${tile("Approved", items.filter(i => APPROVED.includes(itemResult(ctx, i))).length, "check", "ok", `data-action="nav.items" data-filter="${F({ status: "", result: "approved" })}"`)}
+    ${tile("Rejected", items.filter(i => itemResult(ctx, i) === "Rejected").length, "close", "bad", `data-action="nav.go" data-to="records"`)}
+  </section>`;
+}
+function meetingHero(ctx, m, { label, cost = true, open = true }) {
+  const t = agendaTotals(ctx, m), p = dayPart(m.date), agenda = m.agenda.map(id => ctx.d.items[id]).filter(Boolean);
+  return `<section class="hero" aria-label="${esc(label)}">
+      <div class="hero-main">
+        <span class="eyebrow">${esc(label)} · ${esc(whenText(m.date, ctx.today))} · ${esc(meetingPhase(m, ctx.d.sigs).label)}</span>
+        <div class="hero-top">${dateBlock(m.date)}<div class="hero-tt"><h2>${esc(m.title)}</h2>
+          <p class="hero-meta"><span>${icon("clock")}${esc(p.wd)}${m.time ? `, ${esc(m.time)}` : ""}</span>${m.location ? `<span>${icon("pin")}${esc(m.location)}</span>` : ""}<span class="ref">${esc(m.ref)}</span></p></div></div>
+        <dl class="hero-stats"><div><dt>Items</dt><dd>${t.n}</dd></div><div><dt>Positions requested</dt><dd>${t.hc || "—"}</dd></div>${cost ? `<div><dt>Annual cost</dt><dd>${t.cost ? esc(fmtOMR(t.cost)) : "—"}</dd></div>` : ""}</dl>
+        <div class="hero-actions">${open ? `<button type="button" class="btn mark" data-action="meeting.open" data-id="${esc(m.id)}">Open meeting${icon("next")}</button>` : ""}${t.n ? `<button type="button" class="btn ${open ? "onnavy" : "mark"}" data-action="present.open" data-id="${esc(m.id)}">${icon("present")}<span>Present the agenda</span></button>` : ""}</div>
+      </div>
+      <ol class="hero-agenda" aria-label="Agenda">${agenda.slice(0, 5).map((it, i) => `<li><span class="ha-n">${i + 1}</span><span class="ha-t"><b>${esc(it.title)}</b><span>${esc(it.dept)}${it.hcRequested ? ` · ${plural(Number(it.hcRequested), "position")}` : ""}</span></span></li>`).join("")}${agenda.length > 5 ? `<li class="ha-more">and ${agenda.length - 5} more</li>` : ""}${agenda.length ? "" : `<li class="ha-more">The agenda is empty.</li>`}</ol>
+    </section>`;
+}
+/** Home, by role. Secretary: current and last meeting. Chairman and members: item figures, then the meeting. */
+export function dashboard(ctx) {
+  const sec = ctx.role === "Secretary";
+  const nm = nextMeeting(ctx);
+  const last = meetingsArr(ctx).find(m => m.id !== nm?.id && !["preparation", "agenda_issued"].includes(m.status));
+  const none = `<section class="hero empty"><div class="hero-main"><span class="eyebrow">${sec || ctx.role === "Chairman" ? "Current meeting" : "Next meeting"}</span><h2>No meeting is planned</h2>${sec ? `<div class="hero-actions"><button type="button" class="btn mark" data-action="meeting.new">${icon("plus")}<span>New meeting</span></button></div>` : ""}</div></section>`;
+  const head = `<header class="ph home-h"><div class="ph-row"><div class="ph-title"><h1>Home</h1></div>${sec ? `<div class="ph-actions">${btn("New agenda item", "item.new", { ic: "plus" })}${btn("New meeting", "meeting.new", { kind: "primary", ic: "plus" })}</div>` : ""}</div></header>`;
+  if (sec) return `${head}${nm ? meetingHero(ctx, nm, { label: "Current meeting" }) : none}${last ? meetingHero(ctx, last, { label: "Last meeting" }) : ""}`;
+  const chair = ctx.role === "Chairman";
+  return `${head}${itemTiles(ctx)}${nm ? meetingHero(ctx, nm, { label: chair ? "Current meeting" : "Next meeting", cost: !chair, open: false }) : none}`;
+}
+
+/** Secretary dashboard: what needs attention, key figures and charts. */
+export function overview(ctx) {
+  const items = itemsArr(ctx).filter(i => !i.archived);
+  const open = items.filter(i => !isHistoric(ctx, i)), closed = items.filter(i => i.status === "CLOSED");
   const acts = actionsArr(ctx);
   const overdue = acts.filter(a => isOverdue(a, ctx.today));
   const review = meetingsArr(ctx).filter(m => m.status === "circulated");
@@ -103,20 +148,6 @@ export function dashboard(ctx) {
   const nm = nextMeeting(ctx);
   const todo = attention(ctx);
   const F = f => esc(JSON.stringify(f));
-
-  /* next meeting */
-  const hero = nm ? (() => { const t = agendaTotals(ctx, nm), p = dayPart(nm.date), agenda = nm.agenda.map(id => ctx.d.items[id]).filter(Boolean);
-    return `<section class="hero" aria-label="Next meeting">
-      <div class="hero-main">
-        <span class="eyebrow">${["preparation", "agenda_issued"].includes(nm.status) ? "Next meeting" : "Meeting in progress"} · ${esc(whenText(nm.date, ctx.today))} · ${esc(meetingPhase(nm, ctx.d.sigs).label)}</span>
-        <div class="hero-top">${dateBlock(nm.date)}<div class="hero-tt"><h2>${esc(nm.title)}</h2>
-          <p class="hero-meta"><span>${icon("clock")}${esc(p.wd)}${nm.time ? `, ${esc(nm.time)}` : ""}</span>${nm.location ? `<span>${icon("pin")}${esc(nm.location)}</span>` : ""}<span class="ref">${esc(nm.ref)}</span></p></div></div>
-        <dl class="hero-stats"><div><dt>Items</dt><dd>${t.n}</dd></div><div><dt>Positions requested</dt><dd>${t.hc || "—"}</dd></div><div><dt>Annual cost</dt><dd>${t.cost ? esc(fmtOMR(t.cost)) : "—"}</dd></div></dl>
-        <div class="hero-actions"><button type="button" class="btn mark" data-action="meeting.open" data-id="${esc(nm.id)}">Open meeting${icon("next")}</button>${t.n ? `<button type="button" class="btn onnavy" data-action="present.open" data-id="${esc(nm.id)}">${icon("present")}<span>Present the agenda</span></button>` : ""}</div>
-      </div>
-      <ol class="hero-agenda" aria-label="Agenda">${agenda.slice(0, 5).map((it, i) => `<li><span class="ha-n">${i + 1}</span><span class="ha-t"><b>${esc(it.title)}</b><span>${esc(it.dept)}${it.hcRequested ? ` · ${plural(Number(it.hcRequested), "position")}` : ""}</span></span></li>`).join("")}${agenda.length > 5 ? `<li class="ha-more">and ${agenda.length - 5} more</li>` : ""}${agenda.length ? "" : `<li class="ha-more">The agenda is empty.</li>`}</ol>
-    </section>`; })()
-    : `<section class="hero empty"><div class="hero-main"><span class="eyebrow">Next meeting</span><h2>No meeting is planned</h2><p class="hero-meta"><span>Create the next monthly meeting and bring the open items forward.</span></p>${sec ? `<div class="hero-actions"><button type="button" class="btn mark" data-action="meeting.new">${icon("plus")}<span>New meeting</span></button></div>` : ""}</div></section>`;
 
   /* key figures */
   const kpi = (label, val, note, ic, attrs, tone = "") => `<button type="button" class="kpi ${tone}" ${attrs}><span class="kpi-ic">${icon(ic)}</span><span class="kpi-l">${esc(label)}</span><span class="kpi-v">${val}</span><span class="kpi-n">${esc(note)}</span></button>`;
@@ -145,12 +176,9 @@ export function dashboard(ctx) {
   const latest = Object.values(ctx.d.minutes).filter(mn => mn.outcome && ctx.d.meetings[mn.meetingId] && ctx.d.items[mn.itemId]).map(mn => ({ mn, m: ctx.d.meetings[mn.meetingId], it: ctx.d.items[mn.itemId] })).sort((a, b) => (b.m.date || "").localeCompare(a.m.date || "")).slice(0, 6);
   const due = acts.filter(isActionOpen).sort((a, b) => (a.due || "").localeCompare(b.due || "")).slice(0, 6);
 
-  return `<header class="ph home-h"><div class="ph-row"><div class="ph-title"><h1>Committee home</h1><p class="sub">${esc(new Date(ctx.today + "T00:00:00").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" }))} · You are signed in as ${esc(ctx.role)}</p></div>
-    ${sec ? `<div class="ph-actions">${btn("New agenda item", "item.new", { ic: "plus" })}${btn("New meeting", "meeting.new", { kind: "primary", ic: "plus" })}</div>` : ""}</div></header>
-  <div class="home-top">${hero}
-    <section class="card attention"><div class="card-h"><h2>Needs your attention</h2>${todo.length ? `<span class="pill">${todo.length}</span>` : ""}</div>
-      ${todo.length ? `<ul class="todos">${todo.join("")}</ul>` : `<div class="all-clear">${icon("check")}<b>You are up to date</b><span>Nothing is waiting for you right now.</span></div>`}</section>
-  </div>
+  return `${pageHeader({ title: "Dashboard" })}
+  <section class="card attention"><div class="card-h"><h2>Needs your attention</h2>${todo.length ? `<span class="pill">${todo.length}</span>` : ""}</div>
+    ${todo.length ? `<ul class="todos">${todo.join("")}</ul>` : `<div class="all-clear">${icon("check")}<b>You are up to date</b><span>Nothing is waiting for you right now.</span></div>`}</section>
   <section class="kpi-strip" aria-label="Key figures">
     ${kpi("Open items", open.length, `${plural(hc.requested, "position")} requested in total`, "items", `data-action="nav.items" data-filter="${F({ status: "open" })}"`)}
     ${kpi("Closed items", closed.length, "Follow-up complete, evidence recorded", "check", `data-action="nav.items" data-filter="${F({ status: "CLOSED" })}"`, "ok")}
@@ -174,7 +202,7 @@ export function dashboard(ctx) {
       ${stat("Open over 30 days", k.aged30, "Open items submitted more than 30 days ago", k.aged30 ? "warn" : "")}
       ${stat("Positions approved", hc.approved, "Headcount in final decisions")}
     </div>
-    <p class="hint">Member satisfaction, the fourth charter measure, needs a survey and is not measured in WPC Hub.</p>
+    <p class="hint">Member satisfaction, the fourth charter measure, needs a survey and is not measured in WPC.</p>
   </section>
   <div class="cols-2">
     <section class="card"><div class="card-h"><h2>Latest decisions</h2>${btn("All reports", "nav.go", { kind: "ghost", data: { to: "reports" } })}</div>
@@ -192,7 +220,8 @@ export function filterItems(ctx) {
   return itemsArr(ctx).filter(it => {
     if (!f.archived && it.archived) return false;
     if (f.archived && !it.archived) return false;
-    if (f.status === "open" && !isItemOpen(it)) return false;
+    if (f.status === "open" && isHistoric(ctx, it)) return false;
+    if (f.result === "approved" && !APPROVED.includes(itemResult(ctx, it))) return false;
     if (f.status && f.status !== "open" && it.status !== f.status) return false;
     if (f.cat && it.category !== f.cat) return false;
     if (f.dept && it.dept !== f.dept) return false;
@@ -212,13 +241,12 @@ export function itemsView(ctx) {
   const owners = [...new Set([...itemsArr(ctx).map(i => i.owner), ...actionsArr(ctx).map(a => a.owner)].filter(Boolean))].sort();
   const months = [...new Set(meetingsArr(ctx).map(m => (m.date || "").slice(0, 7)).filter(Boolean))].sort().reverse();
   const sel = (name, label, opts) => `<label class="fb"><span>${esc(label)}</span><select data-action="filter.items" data-key="${name}">${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(f[name] ?? "") === String(v) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
-  const active = ["cat", "dept", "stage", "owner", "month"].filter(k => f[k]).length + (f.pending ? 1 : 0) + (f.overdue ? 1 : 0) + (f.q ? 1 : 0);
+  const active = ["cat", "dept", "stage", "owner", "month"].filter(k => f[k]).length + (f.pending ? 1 : 0) + (f.overdue ? 1 : 0) + (f.q ? 1 : 0) + (f.result ? 1 : 0) + (f.status === "open" ? 0 : 1);
   return `${pageHeader({ title: "Agenda items", sub: "One record per item, from submission to closure. The reference never changes.",
       actions: ctx.role === "Secretary" ? btn("New agenda item", "item.new", { kind: "primary", ic: "plus" }) : "" })}
   ${readOnlyNote(ctx)}
   <section class="filterbar" aria-label="Filters">
     <label class="fb search">${icon("search")}<input type="search" data-action="filter.items" data-key="q" value="${esc(f.q)}" placeholder="Search reference, title, request" aria-label="Search items"></label>
-    ${sel("status", "Status", [["open", "Open"], ["CLOSED", "Closed"], ["WITHDRAWN", "Withdrawn"], ["", "All"]])}
     ${sel("stage", "Stage", [["", "All stages"], ...ITEM_STAGES.map(s => [s, s])])}
     ${sel("cat", "Category", [["", "All categories"], ...Object.keys(CATEGORIES).map(c => [c, c])])}
     ${sel("dept", "Department", [["", "All departments"], ...DEPARTMENTS.map(d => [d, d])])}
@@ -388,7 +416,7 @@ export function meetingDetail(ctx, m) {
   const q = quorumState(m, ctx.d.roster.quorum);
   const t = agendaTotals(ctx, m), p = m.date ? dayPart(m.date) : null;
   const tabs = [["agenda", `Agenda and minutes (${agenda.length})`], ["attendance", `Attendance (${q.present})`], ["signatures", "Signatures"], ["versions", `Versions (${m.versions.length})`], ["log", "Change log"]];
-  return `<nav class="crumbs" aria-label="Breadcrumb"><a href="#meetings" data-action="meeting.back">Meetings</a><span aria-hidden="true">/</span><span aria-current="page">${esc(m.title)}</span></nav>
+  return `<nav class="crumbs with-back" aria-label="Breadcrumb">${backBtn()}<a href="#meetings" data-action="meeting.back">Meetings</a><span aria-hidden="true">/</span><span aria-current="page">${esc(m.title)}</span></nav>
   <header class="mhero">
     <div class="mhero-top">${dateBlock(m.date)}
       <div class="mhero-tt"><div class="mhero-badges"><span class="ref">${esc(m.ref)}</span>${phaseBadge(ctx, m)}${m.version ? `<span class="badge neutral">Minutes v${m.version}</span>` : ""}${q.required ? badge(q.met ? `Quorum met (${q.present}/${q.required})` : `No quorum (${q.present}/${q.required})`, q.met ? "ok" : "bad") : ""}</div>
@@ -467,7 +495,7 @@ function attendanceTab(ctx, m, q) {
   const att = m.attendance || {};
   const link = safeUrl(m.attendanceLink);
   return `<section class="card"><div class="card-h"><h2>Attendance</h2><span class="hint">${q.required ? `Quorum: ${q.required} present. ${q.met ? "Met." : "Not met."}` : "Quorum not set. A secretary can set it under Users and permissions."}</span></div>
-    <div class="sign-in-link">${link ? `<a class="btn" href="${esc(link)}" target="_blank" rel="noopener">${icon("sign")}Open attendance sign-in sheet</a><span class="hint">${esc(hostOf(link))}. Opens outside WPC Hub. Check who signed there, then record attendance below.</span>` : `<span class="hint">No sign-in link yet. ${ctx.role === "Secretary" ? "Paste the DocuSign (or other) attendance link under Edit details." : ""}</span>`}</div>
+    <div class="sign-in-link">${link ? `<a class="btn" href="${esc(link)}" target="_blank" rel="noopener">${icon("sign")}Open attendance sign-in sheet</a><span class="hint">${esc(hostOf(link))}. Opens outside WPC. Check who signed there, then record attendance below.</span>` : `<span class="hint">No sign-in link yet. ${ctx.role === "Secretary" ? "Paste the DocuSign (or other) attendance link under Edit details." : ""}</span>`}</div>
     ${people.length ? `<div class="table-scroll"><table class="grid compact"><thead><tr><th scope="col">Name</th><th scope="col">Committee role</th><th scope="col">Attendance</th></tr></thead><tbody>${people.map(u => `<tr><td>${person(ctx, u)}</td><td>${u === (m.chairman || ctx.d.roster.chairman) ? "Chairman" : "Member"}</td><td>${edit ? `<select class="inline-select" data-action="attendance.set" data-id="${esc(m.id)}" data-user="${esc(u)}" aria-label="Attendance of ${esc(ctx.name(u))}"><option value="">Not recorded</option>${ATTENDANCE.map(a => `<option ${att[u] === a ? "selected" : ""}>${a}</option>`).join("")}</select>` : att[u] ? badge(att[u], att[u] === "Present" ? "ok" : att[u] === "Absent" ? "bad" : "neutral") : "—"}</td></tr>`).join("")}</tbody></table></div>` : `<p class="empty">No committee people yet. Add the roster under Users and permissions, or signers under Signatures.</p>`}
     ${edit ? `<p class="hint">Attendance is part of the minutes and is frozen with each circulated version.</p>` : ""}
   </section>`;
@@ -601,7 +629,7 @@ export function minutesDocument(ctx, m, snap, { draft = false } = {}) {
       ${s.rows.map(r => `<tr><td>${esc(ctx.name(r.user))}</td><td>Member</td><td>${r.sig ? badge(r.sig.status === "signed" ? "Signed" : "Correction requested") : badge("Pending")}</td><td>${r.sig ? fmtDateTime(r.sig.at) : "—"}</td></tr>`).join("")}
       ${m.chairman ? (() => { const c = sigFor(m, m.chairman, ctx.d.sigs, "chairman"); return `<tr><td>${esc(ctx.name(m.chairman))}</td><td>Chairman</td><td>${c ? badge(c.status === "approved" ? "Approved" : "Correction requested") : badge("Pending")}</td><td>${c ? fmtDateTime(c.at) : "—"}</td></tr>`; })() : ""}
       </tbody></table></div>`}
-      <p class="hint">Electronic sign-off recorded in WPC Hub against the signer's account. Not a qualified electronic signature.</p></footer>
+      <p class="hint">Electronic sign-off recorded in WPC against the signer's account. Not a qualified electronic signature.</p></footer>
   </article>`;
 }
 /** Full-screen reader for the minutes (current version, or the draft built from what is recorded so far). */
@@ -624,8 +652,8 @@ function signaturesTab(ctx, m, s) {
   <section class="card"><div class="card-h"><h2>Chairman</h2></div>
     ${m.chairman ? `<p>${person(ctx, m.chairman)} ${(() => { const c = sigFor(m, m.chairman, ctx.d.sigs, "chairman"); return c ? badge(c.status === "approved" ? "Approved" : "Correction requested") : m.status === "circulated" ? badge("Pending") : ""; })()}</p>` : `<p class="empty">No Chairman set. Set one in Edit details.</p>`}
     <h3>Reminders</h3>
-    <p class="hint">WPC Hub shows a banner to each member who still has to sign. It does not send email. To remind people by email, copy this text into Outlook.</p>
-    <textarea id="reminder-text" readonly rows="4">Dear members, the minutes of ${esc(m.title)} (${fmtDate(m.date)}), version ${m.version || 1}, are ready for your review. Please open WPC Hub, read the minutes and sign them, or request a correction.${s.pending ? ` Pending: ${s.rows.filter(r => !r.sig || r.sig.status !== "signed").map(r => ctx.name(r.user)).join(", ")}.` : ""}</textarea>
+    <p class="hint">WPC shows a banner to each member who still has to sign. It does not send email. To remind people by email, copy this text into Outlook.</p>
+    <textarea id="reminder-text" readonly rows="4">Dear members, the minutes of ${esc(m.title)} (${fmtDate(m.date)}), version ${m.version || 1}, are ready for your review. Please open WPC, read the minutes and sign them, or request a correction.${s.pending ? ` Pending: ${s.rows.filter(r => !r.sig || r.sig.status !== "signed").map(r => ctx.name(r.user)).join(", ")}.` : ""}</textarea>
     ${btn("Copy reminder text", "copy", { data: { target: "reminder-text" } })}
   </section></div>`;
 }
@@ -662,7 +690,7 @@ export function meetingForm(ctx, m, { errors = {}, values = null } = {}) {
     ${field({ id: "date", label: "Meeting date", type: "date", value: v.date, required: true, error: errors.date })}
     ${field({ id: "time", label: "Start time", type: "time", value: v.time || "" })}
     ${field({ id: "location", label: "Location", value: v.location || "", attrs: 'maxlength="80"', hint: "Room, or Teams" })}
-    ${field({ id: "attendanceLink", label: "Attendance sign-in link (DocuSign or other)", type: "url", value: v.attendanceLink || "", wide: true, error: errors.attendanceLink, hint: "Paste the envelope or sign-in sheet link, starting with https://. WPC Hub links to it; it does not read signatures from DocuSign.", attrs: 'maxlength="500" placeholder="https://"' })}
+    ${field({ id: "attendanceLink", label: "Attendance sign-in link (DocuSign or other)", type: "url", value: v.attendanceLink || "", wide: true, error: errors.attendanceLink, hint: "Paste the envelope or sign-in sheet link, starting with https://. WPC links to it; it does not read signatures from DocuSign.", attrs: 'maxlength="500" placeholder="https://"' })}
     ${field({ id: "chairman", label: "Chairman (final approval)", value: v.chairman || roster.chairman || "", options: memberOpts, hint: "People come from the committee roster under Administration." })}
     ${!m ? `<label class="chk wide"><input type="checkbox" name="bring" ${openCount ? "checked" : "disabled"}> Bring forward all ${openCount} open items</label>
     <label class="chk wide"><input type="checkbox" name="roster" checked> Add the ${(roster.members || []).length} roster members as signers</label>` : ""}
@@ -735,7 +763,12 @@ export function recordsView(ctx) {
   }
   const all = [...Object.values(ctx.d.audit), ...sigEv].filter(e => (!f.entity || e.entity === f.entity) && (!f.q || `${e.ref} ${e.action} ${e.detail}`.toLowerCase().includes(f.q.toLowerCase())));
   const archivedMeetings = meetingsArr(ctx).filter(m => m.status === "archived");
-  return `${pageHeader({ title: "Historical records", sub: "Audit trail of every change and signature, and the archive of final minutes." })}
+  const past = itemsArr(ctx).filter(i => !i.archived && isHistoric(ctx, i)).sort((a, b) => (b.closedDate || "").localeCompare(a.closedDate || "") || (b.ref || "").localeCompare(a.ref || ""));
+  const pastState = i => i.status === "WITHDRAWN" ? badge("Withdrawn", "neutral") : itemResult(ctx, i) === "Rejected" ? badge("Rejected", "bad") : badge("Closed", "ok");
+  return `${pageHeader({ title: "Historical records" })}
+  <section class="card"><div class="card-h"><h2>Closed and rejected items</h2><span class="pill">${past.length}</span></div>
+    ${past.length ? `<div class="table-scroll"><table class="grid compact" id="tbl-past"><thead><tr><th scope="col">Reference</th><th scope="col">Item</th><th scope="col">Department</th><th scope="col">Result</th><th scope="col">Last decision</th><th scope="col">Closed</th></tr></thead><tbody>${past.map(i => `<tr class="clickable" data-action="item.open" data-id="${esc(i.id)}" tabindex="0"><td class="ref">${esc(i.ref)}</td><td>${esc(i.title)}</td><td>${esc(i.dept)}</td><td>${pastState(i)}</td><td>${esc(itemResult(ctx, i) || "—")}</td><td>${i.closedDate ? fmtDate(i.closedDate) : "—"}</td></tr>`).join("")}</tbody></table></div>` : `<p class="empty">No closed or rejected items yet.</p>`}
+  </section>
   <section class="card"><div class="card-h"><h2>Archived minutes</h2></div>
     ${archivedMeetings.length ? `<table class="grid compact"><thead><tr><th scope="col">Reference</th><th scope="col">Meeting</th><th scope="col">Date</th><th scope="col">Final version</th><th scope="col">Archived</th></tr></thead><tbody>${archivedMeetings.map(m => `<tr><td class="ref">${esc(m.ref)}</td><td><a href="#meetings" data-action="meeting.open" data-id="${esc(m.id)}">${esc(m.title)}</a></td><td>${fmtDate(m.date)}</td><td>v${m.version}</td><td>${fmtDateTime(m.archivedAt)}</td></tr>`).join("")}</tbody></table>` : `<p class="empty">No minutes archived yet.</p>`}
   </section>
@@ -760,7 +793,7 @@ export function recordsView(ctx) {
 export function adminView(ctx) {
   const r = ctx.d.roster;
   const sec = ctx.role === "Secretary";
-  return `${pageHeader({ title: "Users and permissions", sub: "Who does what in WPC Hub, and the committee roster used for new meetings.",
+  return `${pageHeader({ title: "Users and permissions", sub: "Who does what in WPC, and the committee roster used for new meetings.",
       actions: sec ? btn("Export data (JSON)", "data.export", { ic: "download" }) + btn("Export items (CSV)", "data.exportCsv", { ic: "download" }) : "" })}
   <div class="cols-2">
     <section class="card"><div class="card-h"><h2>Committee roster</h2></div>
@@ -769,7 +802,7 @@ export function adminView(ctx) {
         ${(r.members || []).map(u => `<tr><td>${person(ctx, u)}</td><td>Member</td>${sec ? `<td>${btn("Remove", "roster.remove", { kind: "ghost", data: { user: u, role: "member" } })}</td>` : ""}</tr>`).join("") || (r.chairman ? "" : `<tr><td colspan="3" class="empty-cell">No roster yet.</td></tr>`)}
       </tbody></table>
       ${sec ? `<div class="picker"><label for="roster-q">Add person</label><div class="picker-row"><input id="roster-q" data-action="roster.search" autocomplete="off" placeholder="Type a name"><select id="roster-role" aria-label="Committee role"><option value="member">as Member</option><option value="chairman">as Chairman</option></select></div><div class="menu" id="roster-menu" hidden></div></div>` : ""}
-      ${sec ? `<form class="inline-form quorum" data-form="roster.quorum" novalidate><label for="quorum">Quorum (people present)</label><input id="quorum" name="quorum" type="number" min="1" step="1" value="${esc(r.quorum ?? "")}" placeholder="Not set">${btn("Save quorum", null, { type: "submit" })}</form><p class="hint">Use the number in the committee's Terms of Reference. WPC Hub does not assume one.</p>` : r.quorum ? `<p>Quorum: <b>${esc(r.quorum)}</b> present.</p>` : ""}
+      ${sec ? `<form class="inline-form quorum" data-form="roster.quorum" novalidate><label for="quorum">Quorum (people present)</label><input id="quorum" name="quorum" type="number" min="1" step="1" value="${esc(r.quorum ?? "")}" placeholder="Not set">${btn("Save quorum", null, { type: "submit" })}</form><p class="hint">Use the number in the committee's Terms of Reference. WPC does not assume one.</p>` : r.quorum ? `<p>Quorum: <b>${esc(r.quorum)}</b> present.</p>` : ""}
       <p class="hint">Your role here: <b>${esc(ctx.role)}</b>. Secretaries are the people given Editor access through the Share menu.</p>
     </section>
     <section class="card"><div class="card-h"><h2>How access is granted</h2></div>
@@ -809,40 +842,73 @@ export function allRequests(ctx) {
 export const pendingRequests = ctx => allRequests(ctx).filter(r => r.status === "New");
 const reqTone = s => ({ Accepted: "ok", Returned: "warn", Withdrawn: "neutral", New: "info" }[s]);
 
+const reqDocs = r => (r.attachments || []).length ? `<ul class="docs mini">${r.attachments.map(a => `<li>${icon("items")}<a href="${esc(fileUrl(a.id))}" target="_blank" rel="noopener">${esc(a.name)}</a></li>`).join("")}</ul>` : "";
+/** Where a request stands, in the requester's words. */
+function requestState(ctx, r) {
+  if (r.status === "Withdrawn" || r.item?.status === "WITHDRAWN") return ["Withdrawn", "neutral"];
+  if (!r.item) return r.status === "Returned" ? ["Returned to you", "warn"] : ["Submitted", "info"];
+  const res = itemResult(ctx, r.item);
+  if (res === "Rejected") return ["Rejected", "bad"];
+  if (r.item.status === "CLOSED") return ["Closed", "ok"];
+  if (APPROVED.includes(res)) return ["Approved", "ok"];
+  return [stageOf(ctx, r.item), "info"];
+}
 export function requestsView(ctx) {
   const sec = ctx.role === "Secretary";
   const all = allRequests(ctx);
-  const mine = all.filter(r => r.uid === ctx.s.myId);
-  const rows = sec ? all : mine;
-  const canSubmit = !!ctx.s.myId && ctx.role !== "Viewer";
-  return `${pageHeader({ title: sec ? "Department requests" : "Submit a request", sub: sec ? "Requests sent by departments. Accept one to give it a WPC reference and put it on an agenda, or return it for clarification." : "Send a manpower or organisation request to the committee secretaries. You can follow its status here.",
-      actions: canSubmit ? btn("New request", "request.new", { kind: "primary", ic: "plus" }) : "" })}
-  ${!canSubmit ? msg("info", "To submit requests you need Contributor access to WPC Hub. Ask a committee secretary to share it with you.") : ""}
-  ${dataTable({ id: "requests", rows, tstate: ctx.ui.tables.requests, caption: "Requests", empty: sec ? "No requests yet." : "You have not submitted any requests.",
+  if (!sec) return requesterPage(ctx, all.filter(r => r.uid === ctx.s.myId));
+  return `${pageHeader({ title: "Department requests", actions: btn("New request", "request.new", { kind: "primary", ic: "plus" }) })}
+  ${dataTable({ id: "requests", rows: all, tstate: ctx.ui.tables.requests, caption: "Requests", empty: "No requests yet.",
     columns: [
       { key: "submittedAt", label: "Submitted", render: r => fmtDate(r.submittedAt), width: "120px" },
-      ...(sec ? [{ key: "by", label: "From", value: r => ctx.name(r.uid), render: r => esc(ctx.name(r.uid)) }] : []),
-      { key: "title", label: "Request", render: r => `<b>${esc(r.title)}</b><div class="hint">${esc(r.category)} · ${esc(r.sub || "")} · ${esc(r.dept)}</div>${factsLine(r)}` },
+      { key: "by", label: "From", value: r => ctx.name(r.uid), render: r => esc(ctx.name(r.uid)) },
+      { key: "title", label: "Request", render: r => `<b>${esc(r.title)}</b><div class="hint">${esc(r.category)} · ${esc(r.sub || "")} · ${esc(r.dept)}</div>${factsLine(r)}${reqDocs(r)}` },
       { key: "status", label: "Status", render: r => `${badge(r.status, reqTone(r.status))}${r.item ? ` <a href="#items" class="ref" data-action="item.open" data-id="${esc(r.item.id)}">${esc(r.item.ref)}</a>` : ""}${r.status === "Returned" && r.intake?.reason ? `<div class="hint">${esc(r.intake.reason)}</div>` : ""}` },
-      { key: "do", label: "", sortable: false, render: r => sec
-        ? (r.status === "New" ? btn("Accept", "request.accept", { kind: "primary", data: { key: r.key } }) + btn("Return", "request.return", { data: { key: r.key } }) : "")
-        : (r.status === "New" ? btn("Withdraw", "request.withdraw", { kind: "ghost", data: { rid: r.rid } }) : r.status === "Returned" ? btn("Edit and resend", "request.edit", { data: { rid: r.rid } }) : "") },
+      { key: "do", label: "", sortable: false, render: r => r.status === "New" ? btn("Accept", "request.accept", { kind: "primary", data: { key: r.key } }) + btn("Return", "request.return", { data: { key: r.key } }) : "" },
     ] })}`;
 }
+/** The requester's single page: figures for their own requests, the request form, and the history. */
+function requesterPage(ctx, mine) {
+  const canSubmit = !!ctx.s.myId && ctx.role !== "Viewer";
+  const st = mine.map(r => ({ r, s: requestState(ctx, r)[0], res: r.item ? itemResult(ctx, r.item) : "" }));
+  const n = f => st.filter(f).length;
+  const draft = ctx.ui.reqForm || {};
+  const editing = draft.rid ? mine.find(r => r.rid === draft.rid) : null;
+  return `${pageHeader({ title: "My requests", back: ctx.role !== "Requester" })}
+  <section class="kpi-strip five" aria-label="My requests in numbers">
+    ${tile("Open", n(x => !["Withdrawn", "Rejected", "Closed"].includes(x.s)), "items")}
+    ${tile("Approved", n(x => APPROVED.includes(x.res)), "check", "ok")}
+    ${tile("Rejected", n(x => x.s === "Rejected"), "close", "bad")}
+    ${tile("Closed", n(x => x.s === "Closed"), "archive")}
+    ${tile("Withdrawn", n(x => x.s === "Withdrawn"), "back")}
+  </section>
+  ${canSubmit ? `<section class="card" id="request-card"><div class="card-h"><h2>${editing ? "Edit and resend the request" : "New request"}</h2>${editing ? btn("Cancel edit", "request.cancel", { kind: "ghost" }) : ""}</div>${requestForm(ctx, editing, { errors: draft.errors || {}, values: draft.values || null, inline: true })}</section>`
+    : msg("info", "To submit requests you need Contributor access. Ask a committee secretary to share WPC with you.")}
+  <section class="card"><div class="card-h"><h2>Request history</h2><span class="pill">${mine.length}</span></div>
+  ${dataTable({ id: "requests", rows: mine, tstate: ctx.ui.tables.requests, caption: "Request history", empty: "You have not submitted any requests.",
+    columns: [
+      { key: "submittedAt", label: "Submitted", render: r => fmtDate(r.submittedAt), width: "120px" },
+      { key: "title", label: "Request", render: r => `<b>${esc(r.title)}</b><div class="hint">${esc(r.category)} · ${esc(r.sub || "")} · ${esc(r.dept)}</div>${factsLine(r)}${reqDocs(r)}` },
+      { key: "status", label: "Status", value: r => requestState(ctx, r)[0], render: r => { const [l, t] = requestState(ctx, r); return `${badge(l, t)}${r.item ? ` <span class="ref">${esc(r.item.ref)}</span>` : ""}${r.status === "Returned" && r.intake?.reason ? `<div class="hint">${esc(r.intake.reason)}</div>` : ""}`; } },
+      { key: "decision", label: "Committee decision", sortable: false, render: r => { const lo = r.item ? latestOutcome(r.item, ctx.d) : null; return lo ? `${esc(lo.mn.decision || lo.mn.outcome)}<div class="hint">${fmtDate(lo.m.date)}</div>` : "—"; } },
+      { key: "do", label: "", sortable: false, render: r => r.status === "New" ? btn("Withdraw", "request.withdraw", { kind: "ghost", data: { rid: r.rid } }) : r.status === "Returned" ? btn("Edit and resend", "request.edit", { data: { rid: r.rid } }) : "" },
+    ] })}</section>`;
+}
 
-export function requestForm(ctx, r = null, { errors = {}, values = null } = {}) {
+export function requestForm(ctx, r = null, { errors = {}, values = null, inline = false } = {}) {
   const v = values || r || { category: "Manpower requirement", sub: "New position (budgeted)", dept: "Operations", owner: "", title: "", request: "", budgeted: "" };
   const subs = CATEGORIES[v.category] || CATEGORIES.Other;
-  return `${panelHead(r ? "Edit and resend request" : "New request to the committee", "The secretaries review it before it goes on an agenda.")}
-  <div class="panel-body"><form class="form" data-form="request.submit" data-rid="${esc(r?.rid || "")}" novalidate>
-    ${field({ id: "title", label: "Request title", value: v.title, required: true, wide: true, error: errors.title, attrs: 'maxlength="150" autofocus' })}
+  const files = ctx.s.assets ? `<div class="field wide"><label for="req-files">Supporting documents</label>${(r?.attachments || []).length ? reqDocs(r) : ""}<input type="file" id="req-files" name="files" multiple accept=".pdf,image/*,.txt,.csv,.md,application/pdf">${window.__WPC_DEMO ? `<div class="note-demo">Demo: attached files stay in this browser tab only.</div>` : ""}</div>` : "";
+  return `${inline ? "" : panelHead(r ? "Edit and resend request" : "New request to the committee", "")}
+  <div class="${inline ? "" : "panel-body"}"><form class="form" data-form="request.submit" data-rid="${esc(r?.rid || "")}" ${inline ? 'data-inline="1" data-keep' : ""} novalidate>
+    ${field({ id: "title", label: "Request title", value: v.title, required: true, wide: true, error: errors.title, attrs: inline ? 'maxlength="150"' : 'maxlength="150" autofocus' })}
     ${field({ id: "category", label: "Category", value: v.category, options: Object.keys(CATEGORIES), required: true, error: errors.category, attrs: 'data-action="form.category"' })}
     ${field({ id: "sub", label: "Subcategory", value: v.sub, options: subs, required: true, error: errors.sub })}
     ${field({ id: "dept", label: "Requesting department", value: v.dept, options: DEPARTMENTS, required: true, error: errors.dept })}
     ${field({ id: "owner", label: "Responsible", value: v.owner, required: true, error: errors.owner, hint: "Who answers questions on this request" })}
     ${field({ id: "request", label: "Request and justification", type: "textarea", value: v.request, required: true, wide: true, rows: 5, error: errors.request, hint: "What you ask the committee to decide, and why" })}
     ${manpowerFields(v, errors)}
-    <p class="hint wide">Supporting slides or documents: email them to the secretaries; they attach them to the item when they accept it.</p>
-    <div class="form-actions wide">${btn("Cancel", "layer.close")}${btn(r ? "Resend request" : "Submit request", null, { kind: "primary", type: "submit" })}</div>
+    ${files}
+    <div class="form-actions wide">${inline ? "" : btn("Cancel", "layer.close")}${btn(r ? "Resend request" : "Submit request", null, { kind: "primary", type: "submit" })}</div>
   </form></div>`;
 }

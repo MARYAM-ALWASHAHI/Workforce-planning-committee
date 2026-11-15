@@ -1,5 +1,5 @@
 /**
- * WPC Hub — data layer.
+ * WPC — data layer.
  * Wraps the shared document store: live subscriptions, the single state object,
  * audited writes, optimistic-concurrency checks and the reference counter.
  */
@@ -169,7 +169,7 @@ export async function writeRequest(reqId, data) {
 export const MAX_UPLOAD = 20 * 1024 * 1024;
 export async function uploadFile(file) {
   const a = state.session.assets;
-  if (!a) throw new WriteError("invalid_argument", "Only secretaries can attach documents.");
+  if (!a) throw new WriteError("unsupported_type", "Attaching documents is not available for your access. Ask a secretary to share WPC with you as Contributor.");
   if (file.size > MAX_UPLOAD) throw new WriteError("too_large", "The file is larger than 20 MB.");
   try {
     const r = await a.upload(file);
@@ -179,7 +179,7 @@ export async function uploadFile(file) {
     throw e;
   }
 }
-export const fileUrl = id => "/_blob/" + id;
+export const fileUrl = id => (globalThis.__WPC_FILES && globalThis.__WPC_FILES[id]) || (String(id).startsWith("demo-") ? "#" : "/_blob/" + id);
 
 export const today = () => isoToday();
 

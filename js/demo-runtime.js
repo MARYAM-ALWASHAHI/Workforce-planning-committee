@@ -24,7 +24,6 @@
     Chairman: { id: "u_chair", editor: false, write: true },
     Member: { id: "u_mem", editor: false, write: true },
     Requester: { id: "u_req", editor: false, write: true },
-    Viewer: { id: "u_view", editor: false, write: false },
   };
   const ls = {
     get: k => { try { return localStorage.getItem(k); } catch (_) { return null; } },
@@ -93,15 +92,21 @@
       return { status: "saved" };
     },
   };
+  // Attachments in the demo live in memory for this tab only: nothing is uploaded anywhere.
+  globalThis.__WPC_FILES = {};
+  const assets = {
+    upload: async file => { const id = "demo-" + Math.random().toString(36).slice(2, 10); globalThis.__WPC_FILES[id] = URL.createObjectURL(file); return { id, url: globalThis.__WPC_FILES[id], sizeBytes: file.size, contentType: file.type }; },
+    list: async () => ({ assets: [], usage: {} }), delete: async () => {},
+  };
   window.__WPC_DEMO = true;
-  window.claude = { use: async n => ({ db, user, downloads }[n] || null) };
+  window.claude = { use: async n => ({ db, user, downloads, assets }[n] || null) };
 
   // Demo banner: says plainly what this is, and lets the presenter switch role or reset the data.
   const bar = () => {
     const el = document.createElement("div");
     el.className = "demo-bar";
     el.setAttribute("role", "note");
-    el.innerHTML = `<b>Demo</b><span>Fictional data, saved only in this browser. Nothing is shared with other people.</span>
+    el.innerHTML = `<b>Demo</b>
       <label>View as <select aria-label="Demo role">${Object.keys(ROLES).map(r => `<option ${r === roleName ? "selected" : ""}>${r}</option>`).join("")}</select></label>
       <button type="button">Reset demo data</button>`;
     el.querySelector("select").addEventListener("change", e => { ls.set(ROLE_KEY, e.target.value); location.reload(); });

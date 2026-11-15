@@ -1,5 +1,5 @@
 /**
- * WPC Hub — presenting requests to the committee.
+ * WPC — presenting requests to the committee.
  * presentHTML: a full-screen, one-item-per-screen view the requester can talk through.
  * buildPdf: the same content as a PDF "meeting pack" (cover + one page per item), or one request sheet.
  * jsPDF (js/vendor) is loaded only when a PDF is asked for.
@@ -177,7 +177,7 @@ async function writer(footerLabel) {
     for (let p = 1; p <= n; p++) {
       doc.setPage(p);
       doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.setTextColor(...MUTED);
-      doc.text(`${footerLabel} · Generated ${new Date().toLocaleString("en-GB")} from WPC Hub`, L, H - 9);
+      doc.text(`${footerLabel} · Generated ${new Date().toLocaleString("en-GB")} from WPC`, L, H - 9);
       doc.text(`Page ${p} of ${n}`, R, H - 9, { align: "right" });
     }
     return doc.output("blob");
@@ -207,7 +207,7 @@ export async function buildPdf({ ctx, meeting = null, items }) {
     k.heading("Manpower details"); k.facts(factPairs(it), 3);
     k.heading("Request and justification"); k.para(it.request || "—", 10.5);
     const docs = (it.attachments || []).filter(a => (a.kind || "request") === "request");
-    k.heading("Supporting documents"); k.para(docs.length ? docs.map(a => `• ${a.name}`).join("\n") : "None attached in WPC Hub.", 10, docs.length ? INK : MUTED);
+    k.heading("Supporting documents"); k.para(docs.length ? docs.map(a => `• ${a.name}`).join("\n") : "None attached in WPC.", 10, docs.length ? INK : MUTED);
     const prev = earlier(ctx, meeting, it);
     k.heading("Earlier committee decisions");
     if (prev.length) k.table(["Meeting", "Outcome", "Decision"], prev.map(x => [`${fmtDate(x.m.date)}\n${x.m.ref}`, x.mn.outcome || "—", x.mn.decision || ""]), [.2, .2, .6]);
@@ -251,7 +251,7 @@ export async function buildMinutesPdf({ m, snap, draft, name, sigRows = [], chai
   if (!draft) {
     k.heading(`Signatures on version ${snap.v}`);
     k.table(["Name", "Role", "Status", "Date"], [...sigRows, ...(chairSig ? [chairSig] : [])], [.34, .16, .26, .24]);
-    k.para("Sign-off recorded in WPC Hub. This is an approval record, not a qualified electronic signature.", 8.5, MUTED);
+    k.para("Sign-off recorded in WPC. This is an approval record, not a qualified electronic signature.", 8.5, MUTED);
   } else k.para("Draft for review. Not circulated and not signed.", 9, MUTED);
   return k.finish();
 }

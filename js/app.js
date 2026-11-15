@@ -1,5 +1,5 @@
 /**
- * WPC Hub — application controller.
+ * WPC — application controller.
  * Owns routing, UI state, the render loop and every user command (registered in COMMANDS).
  */
 import * as D from "./domain.js";
@@ -11,20 +11,28 @@ import { presentHTML, buildPdf, buildMinutesPdf, buildReportPdf } from "./presen
 
 /* ---------- UI state (per viewer, not shared) ---------- */
 const TABLE = (sort, dir = "asc") => ({ sort, dir, page: 1, size: 25 });
-const ITEM_FILTER = () => ({ q: "", status: "open", cat: "", dept: "", stage: "", owner: "", month: "", pending: false, overdue: false, archived: false });
+const ITEM_FILTER = () => ({ q: "", status: "open", result: "", cat: "", dept: "", stage: "", owner: "", month: "", pending: false, overdue: false, archived: false });
 const ui = {
   route: "dashboard", meetingId: null, meetingTab: "agenda", openItem: null,
-  agendaMode: "one", agendaFocus: {}, present: null, doc: null, report: R.quickPeriod("year", D.isoToday()),
+  agendaMode: "one", agendaFocus: {}, present: null, doc: null, reqForm: null, backTo: "", report: R.quickPeriod("year", D.isoToday()),
   itemFilter: ITEM_FILTER(),
   actionFilter: { status: "active", owner: "", overdue: false },
   auditFilter: { q: "", entity: "" },
   tables: { items: TABLE("ref", "desc"), meetings: TABLE("date", "desc"), actions: TABLE("due"), audit: TABLE("at", "desc"), requests: TABLE("submittedAt", "desc") },
 };
-const ROUTES = { dashboard: V.dashboard, requests: V.requestsView, meetings: null, items: V.itemsView, actions: V.actionsView, review: V.reviewView, records: V.recordsView, reports: R.reportsView, admin: V.adminView };
-const NAV = [["Committee"], ["dashboard", "Home", "dashboard"], ["meetings", "Meetings", "meeting"], ["items", "Agenda items", "items"], ["requests", "Requests", "inbox"],
-  ["Follow-up"], ["actions", "Actions", "actions"], ["review", "Review and signatures", "sign"],
-  ["Records"], ["reports", "Reports", "report"], ["records", "Historical records", "history"], ["admin", "Users and permissions", "users"]];
-const TABS = ["dashboard", "meetings", "items", "actions"];
+const ROUTES = { dashboard: V.dashboard, overview: V.overview, requests: V.requestsView, meetings: null, items: V.itemsView, actions: V.actionsView, review: V.reviewView, records: V.recordsView, reports: R.reportsView, admin: V.adminView };
+const LINKS = { dashboard: ["Home", "dashboard"], requests: ["Requests", "inbox"], items: ["Agenda items", "items"], meetings: ["Meetings", "meeting"], overview: ["Dashboard", "report"],
+  actions: ["Actions", "actions"], review: ["Review and signatures", "sign"], reports: ["Reports", "report"], records: ["History", "history"] };
+/** Each role sees only the pages it works with, in its own order. */
+const ROLE_NAV = {
+  Secretary: ["dashboard", "requests", "items", "meetings", "overview", "actions", "review", "reports", "records"],
+  Chairman: ["dashboard", "items", "review", "reports", "records"],
+  Member: ["dashboard", "items", "review", "reports", "records"],
+  Requester: ["requests"],
+  Viewer: ["dashboard", "items", "reports", "records"],
+};
+const navFor = role => (ROLE_NAV[role] || ROLE_NAV.Viewer).map(k => [k, k === "requests" && role === "Requester" ? "My requests" : LINKS[k][0], LINKS[k][1]]);
+const homeOf = role => (ROLE_NAV[role] || ROLE_NAV.Viewer)[0];
 
 /* ---------- names ---------- */
 const names = {};
@@ -55,16 +63,17 @@ function ctx() {
 let deferred = false;
 function render() {
   const ae = document.activeElement;
-  if (ae && ((ae.dataset?.minute && ae.tagName !== "SELECT") || ae.closest?.(".inline-form") || ae.id === "member-q" || ae.id === "roster-q")) { deferred = true; return; }
+  if (ae && ((ae.dataset?.minute && ae.tagName !== "SELECT") || ae.closest?.(".inline-form, [data-keep]") || ae.id === "member-q" || ae.id === "roster-q")) { deferred = true; return; }
   deferred = false;
   // Resolve committee names early so forms opened later (e.g. the Chairman picker) show names, not placeholders.
   { const r = state.data.roster || {}; [r.chairman, ...(r.members || [])].forEach(u => u && name(u)); }
   const c = ctx();
+  if (state.session.ready && c.role === "Requester" && ui.route !== "requests") ui.route = "requests";
   renderShell(c);
   const main = document.getElementById("main");
   const y = window.scrollY;
   if (!state.session.ready) main.innerHTML = loading("Connecting to the committee record…");
-  else if (state.error === "standalone" || state.error === "nodb") main.innerHTML = `<div class="card">${msg("error", "<b>The shared record is not available.</b> Open WPC Hub on claude.ai while signed in. Nothing shown here would be saved.")}</div>`;
+  else if (state.error === "standalone" || state.error === "nodb") main.innerHTML = `<div class="card">${msg("error", "<b>The shared record is not available.</b> Open WPC on claude.ai while signed in. Nothing shown here would be saved.")}</div>`;
   else if (!Object.values(state.loaded).every(Boolean) && !Object.keys(state.data.items).length) main.innerHTML = loading(state.loadSlow ? "The record is taking longer than usual. Check your connection; data appears as soon as it arrives." : "Loading the committee record…");
   else {
     let html;
@@ -85,8 +94,9 @@ function renderShell(c) {
   const overdue = Object.values(state.data.actions).filter(a => D.isOverdue(a, c.today)).length;
   const counts = { review: tasks, actions: overdue, requests: c.role === "Secretary" ? V.pendingRequests(c).length : 0 };
   const link = ([k, l, ic], short) => `<a href="#${k}" class="${ui.route === k ? "on" : ""}" ${ui.route === k ? 'aria-current="page"' : ""}>${icon(ic)}<span>${short && k === "items" ? "Items" : l}</span>${counts[k] ? `<span class="nav-count ${k === "actions" ? "bad" : ""}">${counts[k]}</span>` : ""}</a>`;
-  document.getElementById("nav").innerHTML = NAV.map(n => n.length === 1 ? `<span class="nav-g">${n[0]}</span>` : link(n)).join("");
-  document.getElementById("tabbar").innerHTML = NAV.filter(n => TABS.includes(n[0])).map(n => link(n, true)).join("") + `<button type="button" data-action="side.toggle" aria-controls="side">${icon("more")}<span>More</span>${counts.review || counts.requests ? `<span class="nav-count">${(counts.review || 0) + (counts.requests || 0)}</span>` : ""}</button>`;
+  const NAV = navFor(c.role);
+  document.getElementById("nav").innerHTML = NAV.map(n => link(n)).join("") + (c.role === "Secretary" ? `<a href="#admin" class="nav-min ${ui.route === "admin" ? "on" : ""}">${icon("users")}<span>Users and permissions</span></a>` : "");
+  document.getElementById("tabbar").innerHTML = NAV.slice(0, 4).map(n => link(n, true)).join("") + `<button type="button" data-action="side.toggle" aria-controls="side">${icon("more")}<span>More</span>${counts.review || counts.requests ? `<span class="nav-count">${(counts.review || 0) + (counts.requests || 0)}</span>` : ""}</button>`;
   const u = document.getElementById("user");
   u.innerHTML = state.session.me ? `<span class="avatar">${esc((state.session.me.name || "You").split(/\s+/).map(w => w[0]).join("").slice(0, 2).toUpperCase())}</span><span class="u-meta"><span class="u-name"></span><span class="u-role">${esc(c.role)}</span></span>` : "";
   const n = u.querySelector(".u-name"); if (n) n.textContent = state.session.me?.name || "You";
@@ -95,10 +105,14 @@ function renderShell(c) {
   live.className = `live ${state.session.db ? "on" : "off"}`;
 }
 
+/* ---------- organisation logo: shown only when img/logo.png is published with the page ---------- */
+{ const probe = new Image(); probe.onload = () => document.querySelectorAll(".brand-logo").forEach(b => { b.querySelector("img").src = probe.src; b.hidden = false; }); probe.src = "img/logo.png"; }
+
 /* ---------- routing ---------- */
 function route() {
   const h = (location.hash || "#dashboard").slice(1);
   ui.route = h in ROUTES ? h : "dashboard";
+  if (h !== "requests") ui.reqForm = null;
   if (ui.route !== "meetings") ui.meetingId = null;
   closePanel(); ui.openItem = null; document.body.classList.remove("side-open");
   render();
@@ -130,7 +144,11 @@ const COMMANDS = {
   "side.toggle": () => document.body.classList.toggle("side-open"),
   "side.close": () => document.body.classList.remove("side-open"),
   "nav.go": el => go(el.dataset.to),
-  "nav.items": el => { ui.itemFilter = { ...ITEM_FILTER(), status: "", ...JSON.parse(el.dataset.filter) }; ui.tables.items.page = 1; go("items"); },
+  "nav.back": () => {
+    if (ui.route === "meetings" && ui.meetingId) { const to = ui.backTo || "meetings"; ui.meetingId = null; ui.backTo = ""; return to === "meetings" ? render() : go(to); }
+    if (history.length > 1) history.back(); else go(homeOf(ctx().role));
+  },
+  "nav.items": el => { if (JSON.parse(el.dataset.filter).status === "CLOSED") return go("records"); ui.itemFilter = { ...ITEM_FILTER(), status: "", ...JSON.parse(el.dataset.filter) }; ui.tables.items.page = 1; go("items"); },
   "nav.actions": el => { ui.actionFilter = { status: "active", owner: "", overdue: false, ...JSON.parse(el.dataset.filter || "{}") }; go("actions"); },
   "table.sort": el => { const t = ui.tables[el.dataset.table]; if (t.sort === el.dataset.key) t.dir = t.dir === "asc" ? "desc" : "asc"; else { t.sort = el.dataset.key; t.dir = "asc"; } t.page = 1; render(); },
   "table.page": el => { ui.tables[el.dataset.table].page = +el.dataset.page; render(); },
@@ -148,7 +166,7 @@ const COMMANDS = {
   /* meetings */
   "meeting.new": () => { if (!requireSecretary()) return; openPanel(V.meetingForm(ctx(), null), "New meeting"); },
   "meeting.edit": el => openPanel(V.meetingForm(ctx(), state.data.meetings[el.dataset.id]), "Edit meeting"),
-  "meeting.open": el => { ui.meetingId = el.dataset.id; ui.meetingTab = "agenda"; closePanel(); if (ui.route !== "meetings") location.hash = "meetings"; else render(); },
+  "meeting.open": el => { if (ui.route !== "meetings") ui.backTo = ui.route; ui.meetingId = el.dataset.id; ui.meetingTab = "agenda"; closePanel(); if (ui.route !== "meetings") location.hash = "meetings"; else render(); },
   "meeting.back": (el, e) => { e.preventDefault(); ui.meetingId = null; render(); },
   "meeting.tab": el => { ui.meetingTab = el.dataset.tab; render(); },
   "meeting.transition": el => transition(state.data.meetings[el.dataset.id], el.dataset.to),
@@ -186,7 +204,12 @@ const COMMANDS = {
 
   /* department requests */
   "request.new": () => openPanel(V.requestForm(ctx()), "New request"),
-  "request.edit": el => { const r = V.allRequests(ctx()).find(x => x.uid === state.session.myId && x.rid === el.dataset.rid); if (r) openPanel(V.requestForm(ctx(), r), "Edit request"); },
+  "request.edit": el => {
+    const r = V.allRequests(ctx()).find(x => x.uid === state.session.myId && x.rid === el.dataset.rid); if (!r) return;
+    if (ctx().role === "Secretary") return openPanel(V.requestForm(ctx(), r), "Edit request");
+    ui.reqForm = { rid: r.rid }; render(); document.getElementById("request-card")?.scrollIntoView({ block: "start" });
+  },
+  "request.cancel": () => { ui.reqForm = null; document.activeElement?.blur?.(); render(); },
   "request.withdraw": async el => {
     if (!(await confirmDialog({ title: "Withdraw this request?", body: "<p>The secretaries will no longer see it as new.</p>", confirm: "Withdraw", tone: "danger" }))) return;
     await run(() => writeRequest(el.dataset.rid, { status: "withdrawn" }), "Request withdrawn");
@@ -258,7 +281,7 @@ function minutesWord(m, snap, draft) {
   const att = snap.attendance || {};
   const list = a => Object.entries(att).filter(([, s]) => s === a).map(([u]) => esc(n(u))).join(", ") || "—";
   const sigRows = draft ? "" : (() => { const s = D.signatureState(m, state.data.sigs); const chair = m.chairman ? D.sigFor(m, m.chairman, state.data.sigs, "chairman") : null;
-    return `<h2>Signatures on v${m.version}</h2><table><tr><th>Name</th><th>Role</th><th>Status</th><th>Date</th></tr>${s.rows.map(r => `<tr><td>${esc(n(r.user))}</td><td>Member</td><td>${r.sig ? (r.sig.status === "signed" ? "Signed" : "Correction requested") : "Pending"}</td><td>${r.sig ? esc(new Date(r.sig.at).toLocaleString("en-GB")) : ""}</td></tr>`).join("")}${m.chairman ? `<tr><td>${esc(n(m.chairman))}</td><td>Chairman</td><td>${chair ? (chair.status === "approved" ? "Approved" : "Correction requested") : "Pending"}</td><td>${chair ? esc(new Date(chair.at).toLocaleString("en-GB")) : ""}</td></tr>` : ""}</table><p class="small">Sign-off recorded in WPC Hub. Not a qualified electronic signature.</p>`; })();
+    return `<h2>Signatures on v${m.version}</h2><table><tr><th>Name</th><th>Role</th><th>Status</th><th>Date</th></tr>${s.rows.map(r => `<tr><td>${esc(n(r.user))}</td><td>Member</td><td>${r.sig ? (r.sig.status === "signed" ? "Signed" : "Correction requested") : "Pending"}</td><td>${r.sig ? esc(new Date(r.sig.at).toLocaleString("en-GB")) : ""}</td></tr>`).join("")}${m.chairman ? `<tr><td>${esc(n(m.chairman))}</td><td>Chairman</td><td>${chair ? (chair.status === "approved" ? "Approved" : "Correction requested") : "Pending"}</td><td>${chair ? esc(new Date(chair.at).toLocaleString("en-GB")) : ""}</td></tr>` : ""}</table><p class="small">Sign-off recorded in WPC. Not a qualified electronic signature.</p>`; })();
   const facts = x => [x.hcRequested != null && x.hcRequested !== "" ? `${x.hcRequested} position(s) requested` : "", x.grade ? (/^grade\b/i.test(x.grade) ? x.grade : `Grade ${x.grade}`) : "", x.budgeted || "", x.annualCost != null && x.annualCost !== "" ? `OMR ${Number(x.annualCost).toLocaleString("en-GB")} a year` : "", x.effectiveDate ? `Effective ${x.effectiveDate}` : "", x.owner ? `Responsible: ${x.owner}` : ""].filter(Boolean).map(esc).join(" · ");
   return `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>${esc(m.title)}</title>
 <style>body{font-family:Arial,sans-serif;font-size:10.5pt}h1{font-size:15pt;color:#1F3A5F}h2{font-size:12pt;color:#1F3A5F;margin-top:14pt}table{border-collapse:collapse;width:100%}td,th{border:1px solid #999;padding:4pt;vertical-align:top;text-align:left}th{background:#E8EDF2}.small{font-size:8.5pt;color:#555}</style></head><body>
@@ -309,7 +332,7 @@ async function transition(m, to) {
     openPanel(`${panelHead("This step cannot be completed yet")}<div class="panel-body">${msg("error", `<ul>${problems.map(p => `<li>${esc(p)}</li>`).join("")}</ul>`)}${btn("Close", "layer.close")}</div>`, "Validation");
     return;
   }
-  const labels = { agenda_issued: ["Issue the agenda?", "The agenda becomes read-only until you revise it.", "Issue agenda"], in_session: ["Start the meeting?", "Live minute-taking opens for all secretaries.", "Start meeting"], drafting: m.status === "circulated" ? ["Revise the minutes?", `Version ${m.version} is withdrawn from signature. You will circulate version ${m.version + 1} and every member signs again.`, "Revise minutes"] : ["End the meeting?", "The meeting is recorded as held. You can keep editing the minutes before circulating.", "End meeting"], circulated: [`Circulate minutes v${m.version + 1}?`, "The minutes are frozen as this version. Members see a signature request when they open WPC Hub. No email is sent.", "Circulate"], archived: ["Archive the approved minutes?", "The meeting record is locked. Agenda items keep their own status.", "Archive"], preparation: ["Revise the agenda?", "The agenda opens for changes again.", "Revise agenda"] };
+  const labels = { agenda_issued: ["Issue the agenda?", "The agenda becomes read-only until you revise it.", "Issue agenda"], in_session: ["Start the meeting?", "Live minute-taking opens for all secretaries.", "Start meeting"], drafting: m.status === "circulated" ? ["Revise the minutes?", `Version ${m.version} is withdrawn from signature. You will circulate version ${m.version + 1} and every member signs again.`, "Revise minutes"] : ["End the meeting?", "The meeting is recorded as held. You can keep editing the minutes before circulating.", "End meeting"], circulated: [`Circulate minutes v${m.version + 1}?`, "The minutes are frozen as this version. Members see a signature request when they open WPC. No email is sent.", "Circulate"], archived: ["Archive the approved minutes?", "The meeting record is locked. Agenda items keep their own status.", "Archive"], preparation: ["Revise the agenda?", "The agenda opens for changes again.", "Revise agenda"] };
   const [title, body, confirm] = labels[to];
   if (!(await confirmDialog({ title, body: `<p>${esc(body)}</p>`, confirm }))) return;
   const patch = { status: to };
@@ -339,7 +362,7 @@ const FORMS = {
       const ref = await nextRef("item"); const id = newId();
       const reqKey = form.dataset.request || "";
       const req = reqKey ? V.allRequests(ctx()).find(r => r.key === reqKey) : null;
-      await saveDoc("items", id, { title: v.title, category: v.category, sub: v.sub, dept: v.dept, owner: v.owner, request: v.request, ...D.itemFacts(v), id, ref, status: "OPEN", archived: false, attachments: [],
+      await saveDoc("items", id, { title: v.title, category: v.category, sub: v.sub, dept: v.dept, owner: v.owner, request: v.request, ...D.itemFacts(v), id, ref, status: "OPEN", archived: false, attachments: (req?.attachments || []).map(a => ({ ...a, kind: "request" })),
         createdAt: req?.submittedAt ? req.submittedAt.slice(0, 10) : D.isoToday(), createdBy: state.session.myId, ...(req ? { requestKey: reqKey, requestedBy: req.uid } : {}) }, { create: true });
       audit("item", id, req ? "Created from department request" : "Created", `${v.category} / ${v.sub}`, ref);
       const mid = form.dataset.meeting;
@@ -404,11 +427,22 @@ const FORMS = {
     }
   },
   "request.submit": async (form, v) => {
+    const inline = form.dataset.inline === "1";
+    const picked = [...(form.querySelector('input[type="file"]')?.files || [])];
+    delete v.files;
+    const redraw = () => { document.activeElement?.blur?.(); render(); };
     const errors = D.validateItem(v);
-    if (Object.keys(errors).length) return openPanel(V.requestForm(ctx(), null, { errors, values: v }), "New request");
+    if (picked.length > 5) errors.title = errors.title || "Attach up to 5 documents.";
+    if (Object.keys(errors).length) { if (!inline) return openPanel(V.requestForm(ctx(), null, { errors, values: v }), "New request"); ui.reqForm = { rid: form.dataset.rid || "", errors, values: v }; return redraw(); }
     const rid = form.dataset.rid || newId();
     const prev = state.data.requests[state.session.myId]?.[rid];
-    if (await run(() => writeRequest(rid, { title: v.title, category: v.category, sub: v.sub, dept: v.dept, owner: v.owner, request: v.request, ...D.itemFacts(v), status: "submitted", submittedAt: prev?.submittedAt || new Date().toISOString(), resentAt: prev ? new Date().toISOString() : "" }), prev ? "Request sent again" : "Request sent to the secretaries")) closePanel();
+    const ok = await run(async () => {
+      const docs = [];
+      for (const f of picked) { toast(`Uploading ${f.name}…`); docs.push(await uploadFile(f)); }
+      await writeRequest(rid, { title: v.title, category: v.category, sub: v.sub, dept: v.dept, owner: v.owner, request: v.request, ...D.itemFacts(v), attachments: [...(prev?.attachments || []), ...docs],
+        status: "submitted", submittedAt: prev?.submittedAt || new Date().toISOString(), resentAt: prev ? new Date().toISOString() : "" });
+    }, prev ? "Request sent again" : "Request sent to the secretaries");
+    if (ok) { ui.reqForm = null; if (inline) redraw(); else closePanel(); }
   },
   "roster.quorum": async (form, v) => {
     const q = v.quorum === "" ? null : Number(v.quorum);
@@ -552,7 +586,7 @@ document.addEventListener("focusin", e => {
 document.addEventListener("focusout", e => {
   const el = e.target;
   if (el.dataset?.minute) { setPresence(null); saveMinute(el).finally(() => { if (deferred) setTimeout(render, 0); }); }
-  else if (deferred) setTimeout(() => { if (!document.activeElement?.closest?.(".inline-form, .picker")) render(); }, 150);
+  else if (deferred) setTimeout(() => { if (!document.activeElement?.closest?.(".inline-form, .picker, [data-keep]")) render(); }, 150);
   if (el.id === "member-q" || el.id === "roster-q") setTimeout(() => { document.querySelectorAll(".menu").forEach(m => { if (!m.contains(document.activeElement)) m.hidden = true; }); }, 200);
 });
 document.addEventListener("submit", e => {
@@ -690,7 +724,7 @@ Date: ${m.date}${m.time ? ` at ${m.time}` : ""}${m.location ? `\nLocation: ${m.l
 
 ${items.map((it, i) => `${i + 1}. ${it.ref} – ${it.title}\n   ${it.dept}${fx(it) ? ` · ${fx(it)}` : ""}`).join("\n")}
 
-Please review the requests in WPC Hub before the meeting.${V.safeUrl(m.attendanceLink) ? `\n\nAttendance sign-in: ${V.safeUrl(m.attendanceLink)}` : ""}
+Please review the requests in WPC before the meeting.${V.safeUrl(m.attendanceLink) ? `\n\nAttendance sign-in: ${V.safeUrl(m.attendanceLink)}` : ""}
 
 Regards,
 ${state.session.me?.name || "WPC Secretary"}`;
@@ -699,7 +733,7 @@ ${state.session.me?.name || "WPC Secretary"}`;
   const mailto = `mailto:${encodeURIComponent(Object.values(emails).join(","))}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
   openPanel(`${panelHead("Email committee members", `${esc(m.ref)} · ${items.length} accepted items`)}
   <div class="panel-body">
-    ${msg("info", "<b>Open in Outlook</b> opens a new Outlook email with everything below filled in: check it and press Send there. WPC Hub never sends email on its own.")}
+    ${msg("info", "<b>Open in Outlook</b> opens a new Outlook email with everything below filled in: check it and press Send there. WPC never sends email on its own.")}
     ${missing.length ? msg("warn", `No email address available for: ${esc(missing.join(", "))}. Add them in Outlook.`) : ""}
     <form class="form" data-form="email.noop" data-id="${esc(m.id)}" novalidate>
       <div class="field wide"><label for="em-to">To</label><textarea id="em-to" name="to" rows="2">${esc(to)}</textarea></div>

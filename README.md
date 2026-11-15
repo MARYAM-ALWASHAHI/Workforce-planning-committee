@@ -50,3 +50,14 @@ On claude.ai the file does nothing. Real committee work uses the claude.ai versi
 - **Phone layout**: bottom tab bar and a slide-in menu.
 - **Example record**: six monthly meetings, 21 items, minutes, actions and signatures, dated relative to today. Demo people are role names, not real people.
 - jsPDF is shipped with the app instead of loaded from a CDN.
+
+## v7 (15 Nov 2026): one page set per role
+
+- Name is now **WPC**. Explanatory captions are hidden. Every page has a back arrow and uses the full width.
+- **Requester**: one page, "My requests": figures for their own requests (open, approved, rejected, closed, withdrawn), the request form with supporting documents, and the request history with status and committee decision.
+- **Chairman / Member**: Home (item figures, then the meeting with "Present the agenda"), Agenda items, Review and signatures, Reports, History.
+- **Secretary**: Home (current and last meeting), Requests, Agenda items, Meetings, Dashboard, Actions, Review and signatures, Reports, History. Users and permissions stays as a small link under the menu, because the committee roster is set there.
+- Closed, withdrawn and rejected items leave the Agenda items list and appear in History.
+- Attachments from a request are copied to the agenda item when a secretary accepts it. In the GitHub demo attached files stay in the browser tab only.
+- The demo no longer offers "View as Viewer".
+- An organisation logo appears only when `img/logo.png` is published beside the page. The file is not in this repository.

@@ -1,5 +1,5 @@
 /**
- * WPC Hub — domain layer.
+ * WPC — domain layer.
  * Pure functions only: no DOM, no storage. Everything here is unit-tested (tests/domain.test.mjs).
  */
 

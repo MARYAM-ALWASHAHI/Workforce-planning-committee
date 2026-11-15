@@ -1,5 +1,5 @@
 /**
- * WPC Hub — UI kit. Small, reusable render helpers that return HTML strings.
+ * WPC — UI kit. Small, reusable render helpers that return HTML strings.
  * All user text goes through esc(). Components never read the store directly.
  */
 import { sortRows, paginate } from "./domain.js";
@@ -74,10 +74,11 @@ export const btn = (label, action, { kind = "secondary", ic, data = {}, disabled
   `<button type="${type}" class="btn ${kind}" ${action ? `data-action="${esc(action)}"` : ""} ${Object.entries(data).map(([k, v]) => `data-${k}="${esc(v)}"`).join(" ")} ${disabled ? "disabled" : ""} ${title ? `title="${esc(title)}"` : ""}>${ic ? icon(ic) : ""}<span>${esc(label)}</span></button>`;
 
 /* ---------- page header ---------- */
-export function pageHeader({ crumbs = [], title, sub = "", actions = "", meta = "" }) {
+export const backBtn = () => `<button type="button" class="back-btn" data-action="nav.back" aria-label="Back">${icon("back")}</button>`;
+export function pageHeader({ crumbs = [], title, sub = "", actions = "", meta = "", back = true }) {
   return `<header class="ph">
     ${crumbs.length ? `<nav class="crumbs" aria-label="Breadcrumb">${crumbs.map((c, i) => i < crumbs.length - 1 ? `<a href="${esc(c.href)}" ${c.action ? `data-action="${esc(c.action)}"` : ""}>${esc(c.label)}</a><span aria-hidden="true">/</span>` : `<span aria-current="page">${esc(c.label)}</span>`).join("")}</nav>` : ""}
-    <div class="ph-row"><div class="ph-title"><h1>${esc(title)}</h1>${sub ? `<p class="sub">${sub}</p>` : ""}</div>${actions ? `<div class="ph-actions">${actions}</div>` : ""}</div>
+    <div class="ph-row">${back ? backBtn() : ""}<div class="ph-title"><h1>${esc(title)}</h1></div>${actions ? `<div class="ph-actions">${actions}</div>` : ""}</div>
     ${meta ? `<div class="ph-meta">${meta}</div>` : ""}
   </header>`;
 }
