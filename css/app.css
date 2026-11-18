@@ -821,3 +821,53 @@ main { padding-left: max(24px, env(safe-area-inset-left, 0px)); padding-right: m
 .bell-h { display: flex; align-items: center; justify-content: space-between; font: 700 var(--fs-md) var(--display); color: var(--ink); }
 .bell-empty { color: var(--text-2); font-size: var(--fs-sm); padding: 8px 0; }
 .bell-menu[hidden] { display: none; }
+
+/* ---------- v9 (2026-11-18): big plant photo, one-click links, no captions, signing last, attachment slides ---------- */
+/* Home: the plant photo takes most of the first screen on every portal */
+.welcome { min-height: clamp(380px, 56vh, 560px); padding: 40px 56px; background: linear-gradient(90deg, #eef5fa 0%, rgba(238, 245, 250, .9) 22%, rgba(238, 245, 250, .55) 36%, rgba(238, 245, 250, 0) 54%), url("../img/plant.jpg") right 62% / cover no-repeat, #dcecf5; }
+.welcome-t b { font-size: 96px; }
+@media (max-width: 900px) {
+  .welcome { min-height: clamp(280px, 46vh, 420px); padding: 24px; background: linear-gradient(90deg, #eef5fa 0%, rgba(238, 245, 250, .82) 40%, rgba(238, 245, 250, .1) 100%), url("../img/plant.jpg") 68% 62% / cover no-repeat, #dcecf5; }
+  .welcome-t b { font-size: 60px; }
+}
+
+/* no captions anywhere: helper lines, guides and notes are hidden (data stays) */
+.guide, .note-demo, .ph-meta, .agenda-top > .hint, .record-h .hint, .dossier summary .hint, .card-h > .hint, .sign-in-link .hint, .upload + .hint { display: none !important; }
+
+/* one-click links */
+.hero-agenda li { display: block; }
+.ha-b { all: unset; box-sizing: border-box; cursor: pointer; display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 12px; align-items: start; width: 100%; padding: 4px 6px; margin: -4px -6px; border-radius: 10px; }
+.ha-b:hover { background: var(--accent-soft); } .ha-b:focus-visible { outline: 2px solid var(--focus); }
+.hero-agenda li.ha-more .ha-b { display: inline-block; width: auto; color: var(--accent-hover); font-weight: 600; }
+.stat-link { all: unset; cursor: pointer; color: inherit; border-bottom: 2px solid transparent; }
+.stat-link:hover { border-bottom-color: var(--accent); } .stat-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.kpi.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset, var(--shadow); }
+button.ref.link { all: unset; cursor: pointer; font-weight: 700; color: var(--accent-hover); text-decoration: underline; text-underline-offset: 3px; }
+.log-h { margin-top: 6px; }
+.docs li .btn.ghost { margin-left: auto; min-height: 32px; }
+
+/* the signing banner: always the last thing, under the minutes */
+.signbox { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 24px; margin-top: 18px; padding: 20px 24px; border-radius: 18px; background: linear-gradient(105deg, #eef6fa, #dcecf5); border: 1px solid var(--navy-line); box-shadow: var(--shadow); }
+.sb-t { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.sb-t b { font: 800 19px/1.25 var(--display); color: var(--ink); }
+.sb-t span { color: var(--text-2); font-size: var(--fs-sm); }
+.sb-a { display: flex; flex-wrap: wrap; gap: 10px; }
+.sb-a .btn.primary { min-height: 46px; padding-inline: 22px; font-size: 15px; }
+.dv-scroll > .signbox { max-width: 900px; margin: 0 auto 32px; }
+
+/* attachments as slides while presenting */
+.pr-docslide { display: flex; flex-direction: column; gap: 12px; padding-block: 14px; overflow: hidden; }
+.pr-dochead { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; max-width: 1400px; width: 100%; margin: 0 auto; }
+.pr-docname { font: 700 var(--fs-md) var(--display); color: var(--ink); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 200px; }
+.pr-page { font: 700 var(--fs-sm) var(--display); color: var(--text-2); white-space: nowrap; }
+.pr-doctabs { display: flex; gap: 6px; }
+.pr-doctabs button { all: unset; cursor: pointer; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font: 700 13px var(--display); border: 1px solid var(--line-strong); background: var(--surface); }
+.pr-doctabs button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.pr-stage { flex: 1 1 auto; min-height: 0; width: 100%; max-width: 1400px; margin: 0 auto; display: grid; place-items: center; border-radius: 14px; background: #0f2a43; overflow: hidden; }
+.pr-stage canvas, .pr-stage img { display: block; max-width: 100%; max-height: 100%; box-shadow: 0 10px 30px rgba(0, 0, 0, .35); background: #fff; }
+.pr-stage img { object-fit: contain; width: 100%; height: 100%; box-shadow: none; background: transparent; }
+.pr-stage .spinner { border-color: rgba(255, 255, 255, .25); border-top-color: #fff; }
+.pr-stage-msg { display: flex; flex-direction: column; align-items: center; gap: 14px; color: #fff; text-align: center; padding: 24px; }
+.pr-docs .btn { min-height: 44px; }
+@media (max-width: 900px) { .pr-docslide { padding-inline: 8px; } .pr-stage { border-radius: 8px; } .pr-dochead .btn span { display: none; } }
+.card-h-r { display: flex; align-items: center; gap: 10px; }

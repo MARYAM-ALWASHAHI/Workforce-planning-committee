@@ -33,27 +33,27 @@
   // meeting key, days from today, status, [item key, discussion, outcome, positions approved, decision, [action text, responsible, due (days from today), status]...]
   const MEETINGS = [
     ["m1", -150, "archived", [
-      ["i01", "The committee asked for the Omanisation successor plan before deciding.", "Deferred", null, "Deferred to the next meeting. Potline to present the successor plan.", [["Present the successor plan for the role", "Potline Manager", -125, "DONE"]]],
+      ["i01", "The committee asked for the Omanisation successor plan before deciding.", "On hold", null, "On hold until the next meeting. Potline to present the successor plan.", [["Present the successor plan for the role", "Potline Manager", -125, "DONE"]]],
       ["i02", "Shift pattern change confirmed by Operations. Positions are in the budget.", "Approved", 2, "Approved: two Process Technicians.", [["Open the two vacancies and start recruitment", "HR Manager", -120, "DONE"]]],
       ["i03", "No objections.", "Approved", null, "Approved. Title to change from the first of next month.", [["Update the title in the HR system and issue the letter", "OD Superintendent", -130, "DONE"]]],
     ]],
     ["m2", -120, "archived", [
-      ["i01", "Successor plan presented: a national engineer will be ready in 18 months.", "Approved with conditions", 1, "Approved: renew for 2 years, on condition that the successor plan is reviewed every 6 months.", [["Issue the renewal letter and update the contract record", "HR Manager", -95, "DONE"], ["Report successor progress to the committee", "Potline Manager", 55, "OPEN"]]],
+      ["i01", "Successor plan presented: a national engineer will be ready in 18 months.", "Approved", 1, "Approved: renew for 2 years, on condition that the successor plan is reviewed every 6 months.", [["Issue the renewal letter and update the contract record", "HR Manager", -95, "DONE"], ["Report successor progress to the committee", "Potline Manager", 55, "OPEN"]]],
       ["i04", "Shutdown scope and dates confirmed. Cost is inside the shutdown budget.", "Approved", 12, "Approved: 12 contractor scaffolders for 3 months.", [["Raise the contract with Supply Chain", "Maintenance Manager", -100, "DONE"]]],
       ["i05", "Position is in the structure. Internal candidates to be considered first.", "Approved", 1, "Approved: replacement, internal candidates first.", [["Advertise internally for two weeks", "HR Manager", -100, "DONE"]]],
-      ["i06", "Quality raised a concern on the independence of the lab. More detail requested.", "Returned for clarification", null, "Returned to OD: show how lab independence is kept under the new line.", [["Prepare the independence note with Quality", "OD Superintendent", -95, "DONE"]]],
+      ["i06", "Quality raised a concern on the independence of the lab. More detail requested.", "Re-evaluation", null, "Re-evaluation by OD: show how lab independence is kept under the new line.", [["Prepare the independence note with Quality", "OD Superintendent", -95, "DONE"]]],
     ]],
     ["m3", -90, "archived", [
       ["i06", "Independence note accepted: results are released by Quality, scheduling by Operations.", "Approved", null, "Approved: reporting line moves to Operations.", [["Publish the updated organisation chart", "OD Superintendent", -70, "DONE"]]],
-      ["i07", "Members discussed the funding. Finance asked for the savings to be confirmed first.", "Deferred", null, "Deferred. Maintenance and Finance to confirm the contractor-hour savings.", [["Confirm the savings figure with Finance", "Maintenance Manager", -65, "DONE"]]],
+      ["i07", "Members discussed the funding. Finance asked for the savings to be confirmed first.", "On hold", null, "On hold. Maintenance and Finance to confirm the contractor-hour savings.", [["Confirm the savings figure with Finance", "Maintenance Manager", -65, "DONE"]]],
       ["i08", "Second dining hall opens next month. Cost is covered.", "Approved", 4, "Approved: contractor headcount from 18 to 22.", [["Amend the contract headcount", "HR Manager", -70, "DONE"]]],
-      ["i09", "Members agreed a shorter renewal with a clear handover plan.", "Approved with conditions", 1, "Approved: renew for 1 year with a training obligation for the successor.", [["Issue the renewal with the training clause", "HR Manager", -60, "DONE"], ["Agree the handover plan with the specialist", "Power Plant Manager", 18, "IN_PROGRESS"]]],
-      ["i10", "The position changes the approved structure and is not budgeted.", "Recommended to EXCO", 1, "Recommended to EXCO for approval of the new position.", [["Prepare the EXCO paper", "OD Superintendent", -50, "DONE"]]],
+      ["i09", "Members agreed a shorter renewal with a clear handover plan.", "Approved", 1, "Approved: renew for 1 year with a training obligation for the successor.", [["Issue the renewal with the training clause", "HR Manager", -60, "DONE"], ["Agree the handover plan with the specialist", "Power Plant Manager", 18, "IN_PROGRESS"]]],
+      ["i10", "The position changes the approved structure and is not budgeted.", "On hold", 1, "Recommended to EXCO for approval of the new position.", [["Prepare the EXCO paper", "OD Superintendent", -50, "DONE"]]],
     ]],
     ["m4", -60, "archived", [
-      ["i07", "Finance confirmed savings cover 80% of the cost in year one.", "Approved with conditions", 1, "Approved: one Reliability Engineer, to be reviewed after 12 months.", [["Start recruitment", "HR Manager", 12, "IN_PROGRESS"]]],
+      ["i07", "Finance confirmed savings cover 80% of the cost in year one.", "Approved", 1, "Approved: one Reliability Engineer, to be reviewed after 12 months.", [["Start recruitment", "HR Manager", 12, "IN_PROGRESS"]]],
       ["i11", "Replacement of leavers, no change to the structure.", "Approved", 3, "Approved: three Operators.", [["Start recruitment for three Operators", "HR Manager", -35, "DONE"]]],
-      ["i12", "Job evaluation results presented. Two of the four roles meet the higher grade.", "Approved with conditions", 2, "Approved for two analysts. The other two stay at the current grade.", [["Issue grade letters to the two analysts", "OD Superintendent", -30, "DONE"]]],
+      ["i12", "Job evaluation results presented. Two of the four roles meet the higher grade.", "Approved", 2, "Approved for two analysts. The other two stay at the current grade.", [["Issue grade letters to the two analysts", "OD Superintendent", -30, "DONE"]]],
       ["i13", "Service levels have been met through the year.", "Approved", 5, "Approved: extend for 12 months, same headcount.", [["Extend the contract", "IT Manager", -40, "DONE"]]],
       ["i14", "Casthouse confirmed cover.", "Approved", 1, "Approved: transfer from the first of next month.", [["Issue the transfer letter", "HR Manager", -40, "DONE"]]],
     ]],
@@ -67,6 +67,15 @@
   ];
   const CLOSED = { i02: [-70, "Both technicians joined. Vacancies closed in the HR system."], i03: [-128, "Title updated in the HR system, letter issued."], i04: [-20, "Contract completed at the end of the shutdown."], i05: [-55, "Internal candidate appointed."], i06: [-68, "Organisation chart published."], i08: [-66, "Contract amended."], i13: [-38, "Contract extension signed."], i14: [-36, "Transfer letter issued and effective."] };
 
+  // Fictional department presentations (PDF slides in demo/) shown in Present during the meeting.
+  const FILES = {
+    i18: [["demo-file-safety", "Carbon - Safety Officer request.pdf", 5576]],
+    i19: [["demo-file-metallurgist", "Casthouse - Metallurgist renewal.pdf", 4711]],
+    i20: [["demo-file-rodding", "Carbon - Anode rodding contractor.pdf", 4552]],
+  };
+  root.__WPC_DEMO_FILES = { "demo-file-safety": "demo/carbon-safety-officer.pdf", "demo-file-metallurgist": "demo/casthouse-metallurgist-renewal.pdf", "demo-file-rodding": "demo/anode-rodding-contractor.pdf", "demo-file-crane": "demo/crane-operators-despatch.pdf" };
+  const fileDocs = (k, at) => (FILES[k] || []).map(([id, name, size]) => ({ id, name, type: "application/pdf", size, at, by: "", kind: "request" }));
+
   root.__WPC_SEED = function (today, opts) {
     opts = opts || {};
     const members = opts.members || [], chairman = opts.chairman || null, secretary = opts.secretary || "";
@@ -76,6 +85,7 @@
       const it = { id: "ex" + k, ref: `WPC-${year}-${String(n + 1).padStart(3, "0")}`, title, category, sub, dept, owner, request, status: "OPEN", createdAt: shift(today, created), example: true, hcRequested: hc, grade, budgeted, annualCost: cost, effectiveDate: shift(today, eff), attachments: [] };
       if (CLOSED[k]) Object.assign(it, { status: "CLOSED", closedDate: shift(today, CLOSED[k][0]), evidence: CLOSED[k][1], closedBy: secretary });
       if (k === "i06") it.returned = true;
+      it.attachments = fileDocs(k, it.createdAt + "T08:00:00Z");
       itemById[k] = it; out["items/" + it.id] = it;
     });
     let actionN = 0;
@@ -116,7 +126,7 @@
     });
     out["counters/refs"] = { ["item" + year]: ITEMS.length, ["meeting" + year]: MEETINGS.length };
     if (opts.requester) out["requests/" + opts.requester] = {
-      r1: { title: "Two Crane Operators for the Casthouse despatch bay", category: "Manpower requirement", sub: "New position (budgeted)", dept: "Casthouse", owner: "Casthouse Manager", request: "Two budgeted Crane Operators for the second despatch bay, which opens next quarter.", hcRequested: 2, grade: "Grade 7", budgeted: "Budgeted", annualCost: 16800, effectiveDate: shift(today, 75), status: "submitted", submittedAt: shift(today, -2) + "T07:30:00Z", updatedAt: shift(today, -2) + "T07:30:00Z", example: true },
+      r1: { title: "Two Crane Operators for the Casthouse despatch bay", category: "Manpower requirement", sub: "New position (budgeted)", dept: "Casthouse", owner: "Casthouse Manager", request: "Two budgeted Crane Operators for the second despatch bay, which opens next quarter.", hcRequested: 2, grade: "Grade 7", budgeted: "Budgeted", annualCost: 16800, effectiveDate: shift(today, 75), status: "submitted", submittedAt: shift(today, -2) + "T07:30:00Z", updatedAt: shift(today, -2) + "T07:30:00Z", example: true, attachments: [{ id: "demo-file-crane", name: "Casthouse - Crane Operators request.pdf", type: "application/pdf", size: 3563, at: shift(today, -2) + "T07:30:00Z", by: opts.requester }] },
       r2: { title: "Extension of the insulation contractor, 6 workers", category: "New contractor request", sub: "Contract extension", dept: "Maintenance", owner: "Maintenance Manager", request: "Extend the insulation contract by 4 months to finish the duct work.", hcRequested: 6, grade: "", budgeted: "Budgeted", annualCost: 14400, effectiveDate: shift(today, 40), status: "submitted", submittedAt: shift(today, -1) + "T09:10:00Z", updatedAt: shift(today, -1) + "T09:10:00Z", example: true },
     };
     if (members.length || chairman) out["config/roster"] = { chairman, members: members.slice(), quorum: opts.quorum ?? null };

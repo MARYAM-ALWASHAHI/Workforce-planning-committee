@@ -6,6 +6,8 @@
  */
 import { esc, icon, fmtDate } from "./ui.js";
 import { itemStage } from "./domain.js";
+import { fileUrl } from "./store.js";
+import { slideKind, requestDocs, pageCount } from "./slides.js";
 
 const fmtOMR = n => (n == null || n === "" ? "" : `OMR ${Number(n).toLocaleString("en-GB")}`);
 const gradeTxt = g => (!g ? "" : /^grade\b/i.test(g) ? g : `Grade ${g}`);
@@ -25,17 +27,28 @@ function tiles(it) {
   return t;
 }
 
-const TONE = { Approved: "ok", "Approved with conditions": "ok", "Recommended to EXCO": "info", "Endorsed by circulation": "ok", Rejected: "bad", Deferred: "warn", "Returned for clarification": "warn" };
+const TONE = { Approved: "ok", Rejected: "bad", "Re-evaluation": "warn", "On hold": "warn" };
 const longDate = iso => (iso ? new Date(iso + "T00:00:00").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : "");
 
-/** i = -1 is the cover (the agenda); 0..n-1 are the items. */
-export function presentHTML(ctx, m, i) {
+/** i = -1 is the cover (the agenda); 0..n-1 are the items. d >= 0 shows the item's attachment d as slides, at page p. */
+export function presentHTML(ctx, m, i, d = -1, p = 1) {
   const agenda = m.agenda.map(id => ctx.d.items[id]).filter(Boolean);
   const it = agenda[i];
   const cover = i < 0 || !it;
+  const att = !cover && d >= 0 ? requestDocs(it)[d] : null;
   const hc = agenda.reduce((n, x) => n + (Number(x.hcRequested) || 0), 0);
   let slide;
-  if (cover) {
+  if (att) {
+    const kind = slideKind(att), url = fileUrl(att.id), n = pageCount(att);
+    const all = requestDocs(it);
+    slide = `<main class="pr-slide pr-docslide" tabindex="-1">
+      <div class="pr-dochead"><span class="pr-num">${i + 1}</span><span class="ref">${esc(it.ref)}</span><b class="pr-docname">${esc(att.name)}</b>
+        ${all.length > 1 ? `<span class="pr-doctabs">${all.map((x, k) => `<button type="button" class="${k === d ? "on" : ""}" data-action="present.doc" data-d="${k}" aria-label="${esc(x.name)}">${k + 1}</button>`).join("")}</span>` : ""}
+        <span class="pr-page" id="pr-page">${kind === "pdf" ? (n ? `${p} / ${n}` : "") : ""}</span>
+        <a class="btn ghost" href="${esc(url)}" target="_blank" rel="noopener">${icon("download")}<span>Open file</span></a></div>
+      <div class="pr-stage" id="pr-stage" data-kind="${kind}" data-state="loading">${kind === "image" ? `<img src="${esc(url)}" alt="${esc(att.name)}">` : kind === "pdf" ? `<span class="spinner" aria-hidden="true"></span>` : `<div class="pr-stage-msg"><b>${esc(att.name)}</b><a class="btn primary" href="${esc(url)}" target="_blank" rel="noopener">Open the file</a></div>`}</div>
+    </main>`;
+  } else if (cover) {
     slide = `<main class="pr-slide pr-cover" tabindex="-1">
       <div class="pr-cover-h"><span class="eyebrow">Workforce Planning Committee · ${esc(m.ref)}</span>
         <h1 class="pr-title">${esc(m.title)}</h1>
@@ -45,7 +58,7 @@ export function presentHTML(ctx, m, i) {
     </main>`;
   } else {
     const prev = earlier(ctx, m, it);
-    const docs = (it.attachments || []).filter(a => (a.kind || "request") === "request");
+    const docs = requestDocs(it);
     const mn = ctx.d.minutes[`${m.id}__${it.id}`] || {};
     const openActs = Object.values(ctx.d.actions).filter(a => a.itemId === it.id && a.meetingId !== m.id && (a.status === "OPEN" || a.status === "IN_PROGRESS"));
     slide = `<main class="pr-slide" tabindex="-1">
@@ -55,13 +68,13 @@ export function presentHTML(ctx, m, i) {
           <h1 class="pr-title">${esc(it.title)}</h1>
           <p class="pr-sub">${esc(it.dept)} · ${esc(it.category)}${it.sub ? ` · ${esc(it.sub)}` : ""}</p>
           <section class="pr-body"><h2>Request and justification</h2><p class="pre">${esc(it.request || "—")}</p></section>
-          ${docs.length ? `<section class="pr-body"><h2>Supporting documents</h2><div class="pr-docs">${docs.map(a => `<a class="btn" href="/_blob/${esc(a.id)}" target="_blank" rel="noopener">${icon("items")}${esc(a.name)}</a>`).join("")}</div></section>` : ""}
+          ${docs.length ? `<section class="pr-body"><h2>Presentation and documents</h2><div class="pr-docs">${docs.map((a, k) => `<button type="button" class="btn ${k ? "" : "primary"}" data-action="present.doc" data-d="${k}">${icon("present")}${esc(a.name)}</button>`).join("")}</div></section>` : ""}
           ${prev.length ? `<section class="pr-body"><h2>Earlier decisions</h2><ul class="pr-prev">${prev.map(x => `<li><div><b>${fmtDate(x.m.date)}</b>${x.mn.outcome ? ` <span class="badge ${TONE[x.mn.outcome] || "neutral"}">${esc(x.mn.outcome)}</span>` : ""}</div><span>${esc(x.mn.decision || "")}</span></li>`).join("")}</ul></section>` : ""}
           ${openActs.length ? `<section class="pr-body"><h2>Open follow-up</h2><ul class="pr-prev">${openActs.map(a => `<li><div><b>${esc(a.text)}</b></div><span>${esc(a.owner)} · due ${fmtDate(a.due)}</span></li>`).join("")}</ul></section>` : ""}
         </div>
         <aside class="pr-side" aria-label="Key facts">
           <dl class="pr-facts">${[["Presented by", it.owner || "The department"], ...tiles(it)].map(([l, v], k) => `<div class="${k === 1 && it.hcRequested ? "big" : ""}"><dt>${esc(l)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>
-          <div class="pr-decision ${mn.outcome ? "set" : ""}"><span>Committee decision</span>${mn.outcome ? `<b><span class="badge ${TONE[mn.outcome] || "neutral"}">${esc(mn.outcome)}</span>${mn.hcApproved != null && mn.hcApproved !== "" ? ` ${esc(mn.hcApproved)} approved` : ""}</b>${mn.decision ? `<p>${esc(mn.decision)}</p>` : ""}` : `<b>To be decided</b><p>The secretaries record the outcome during the meeting.</p>`}</div>
+          <div class="pr-decision ${mn.outcome ? "set" : ""}"><span>Committee decision</span>${mn.outcome ? `<b><span class="badge ${TONE[mn.outcome] || "neutral"}">${esc(mn.outcome)}</span>${mn.hcApproved != null && mn.hcApproved !== "" ? ` ${esc(mn.hcApproved)} approved` : ""}</b>${mn.decision ? `<p>${esc(mn.decision)}</p>` : ""}` : `<b>To be decided</b>`}</div>
         </aside>
       </div>
     </main>`;
@@ -71,6 +84,7 @@ export function presentHTML(ctx, m, i) {
       <div class="pr-meta"><span class="brand-mark" aria-hidden="true">WPC</span><span>${esc(m.title)} · ${fmtDate(m.date)}</span></div>
       <div class="pr-tools">
         <span class="pr-count">${cover ? "Agenda" : `Item ${i + 1} of ${agenda.length}`}</span>
+        ${att ? `<button class="btn" data-action="present.doc" data-d="-1">${icon("items")}<span>Item</span></button>` : ""}
         ${cover ? "" : `<button class="btn" data-action="present.go" data-i="-1">${icon("items")}<span>Agenda</span></button>`}
         ${ctx.s.downloads ? `<button class="btn" data-action="pdf.pack" data-id="${esc(m.id)}">${icon("download")}<span>Meeting pack (PDF)</span></button>` : ""}
         <button class="btn ghost icon-only" data-action="present.close" aria-label="Close presentation">${icon("close")}</button>
@@ -78,9 +92,9 @@ export function presentHTML(ctx, m, i) {
     </header>
     ${slide}
     <footer class="pr-foot">
-      <button class="btn" data-action="present.step" data-dir="-1" ${i < 0 ? "disabled" : ""}>${icon("back")}<span>${i === 0 ? "Agenda" : "Previous"}</span></button>
+      <button class="btn" data-action="present.step" data-dir="-1" ${i < 0 ? "disabled" : ""}>${icon("back")}<span>${i === 0 && !att ? "Agenda" : "Previous"}</span></button>
       <div class="pr-dots" aria-hidden="true"><span class="${cover ? "on" : ""}"></span>${agenda.map((_, k) => `<span class="${k === i ? "on" : ""}"></span>`).join("")}</div>
-      <button class="btn primary" data-action="present.step" data-dir="1" ${i === agenda.length - 1 ? "disabled" : ""}><span>${cover ? "Start" : "Next"}</span>${icon("next")}</button>
+      <button class="btn primary" data-action="present.step" data-dir="1" id="pr-next"><span>${cover ? "Start" : "Next"}</span>${icon("next")}</button>
     </footer>
   </div>`;
 }
@@ -250,13 +264,12 @@ export async function buildMinutesPdf({ m, snap, draft, name, sigRows = [], chai
   if (!draft) {
     k.heading(`Signatures on version ${snap.v}`);
     k.table(["Name", "Role", "Status", "Date"], [...sigRows, ...(chairSig ? [chairSig] : [])], [.34, .16, .26, .24]);
-    k.para("Sign-off recorded in WPC. This is an approval record, not a qualified electronic signature.", 8.5, MUTED);
-  } else k.para("Draft for review. Not circulated and not signed.", 9, MUTED);
+  }
   return k.finish();
 }
 
 /** Committee report for a period (data from reports.js reportData). */
-export async function buildReportPdf({ r, name }) {
+export async function buildReportPdf({ r, name, secretary = false }) {
   const k = await writer(`WPC report · ${r.from} to ${r.to}`);
   k.band("Committee report", `${fmtDate(r.from)} to ${fmtDate(r.to)}`, "WORKFORCE PLANNING COMMITTEE · REPORT");
   k.heading("Summary");
@@ -270,11 +283,15 @@ export async function buildReportPdf({ r, name }) {
   k.table(["Meeting", "Item", "Department", "Outcome", "Pos.", "Decision"], r.decisions.map(d => [`${fmtDate(d.m.date)}\n${d.m.ref}`, `${d.it.ref}\n${d.it.title}`, d.it.dept, d.mn.outcome || "—", d.mn.hcApproved ?? "—", d.mn.decision || ""]), [.13, .27, .13, .14, .06, .27]);
   k.heading("Meetings");
   k.table(["Date", "Meeting", "Items", "Present", "Minutes"], r.meetings.map(m => [fmtDate(m.date), `${m.title}\n${m.ref}`, m.agenda.length, Object.values(m.attendance || {}).filter(s => s === "Present").length || "—", m.status === "archived" ? `Final v${m.version}` : m.version ? `v${m.version} under review` : "Not circulated"]), [.15, .43, .1, .12, .2]);
-  k.heading("Follow-up by responsible");
-  k.table(["Responsible", "Open", "Overdue", "Done"], r.owners.map(o => [o.owner, o.open, o.overdue, o.done]), [.55, .15, .15, .15]);
+  if (secretary) {
+    k.heading("Follow-up by responsible");
+    k.table(["Responsible", "Open", "Overdue", "Done"], r.owners.map(o => [o.owner, o.open, o.overdue, o.done]), [.55, .15, .15, .15]);
+  }
   k.heading("Department requests");
   k.table(["Submitted", "Request", "Department", "Positions"], r.requests.map(q => [fmtDate(q.submittedAt), q.title, q.dept, q.hcRequested ?? "—"]), [.16, .5, .2, .14]);
-  k.heading(`Activity log (${r.audit.length} entries${r.audit.length > 60 ? ", latest 60" : ""})`);
-  k.table(["When", "Who", "Record", "What"], r.audit.slice(0, 60).map(e => [new Date(e.at).toLocaleString("en-GB"), name(e.by), e.ref || e.entity, `${e.action}${e.detail ? `: ${e.detail}` : ""}`]), [.2, .18, .16, .46]);
+  if (secretary) {
+    k.heading(`Activity log (${r.audit.length} entries${r.audit.length > 60 ? ", latest 60" : ""})`);
+    k.table(["When", "Who", "Record", "What"], r.audit.slice(0, 60).map(e => [new Date(e.at).toLocaleString("en-GB"), name(e.by), e.ref || e.entity, `${e.action}${e.detail ? `: ${e.detail}` : ""}`]), [.2, .18, .16, .46]);
+  }
   return k.finish();
 }

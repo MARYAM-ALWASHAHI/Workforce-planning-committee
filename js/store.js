@@ -3,7 +3,7 @@
  * Wraps the shared document store: live subscriptions, the single state object,
  * audited writes, optimistic-concurrency checks and the reference counter.
  */
-import { normalizeMeeting, formatRef, nextRefNumber, isoToday, sigKey } from "./domain.js";
+import { normalizeMeeting, formatRef, nextRefNumber, isoToday, sigKey, normOutcome } from "./domain.js";
 
 export const COLLECTIONS = ["items", "meetings", "minutes", "actions", "signatures", "audit", "config", "requests", "intake"];
 
@@ -45,8 +45,8 @@ export async function connect() {
     err => { done(col); if (err.code !== "revoked") state.error = "partial"; notify(); });
   const byId = (docs, map = x => x) => Object.fromEntries(docs.map(d => [d.id, map({ ...d.data(), id: d.data().id || d.id })]));
   sub("items", docs => { state.data.items = byId(docs); });
-  sub("meetings", docs => { state.data.meetings = byId(docs, normalizeMeeting); });
-  sub("minutes", docs => { state.data.minutes = Object.fromEntries(docs.map(d => [d.id, { ...d.data() }])); });
+  sub("meetings", docs => { state.data.meetings = byId(docs, m => { const n = normalizeMeeting(m); for (const sn of [n.snapshot, ...Object.values(n.snapshots || {})]) for (const x of sn?.items || []) if (x.outcome) x.outcome = normOutcome(x.outcome); return n; }); });
+  sub("minutes", docs => { state.data.minutes = Object.fromEntries(docs.map(d => { const x = { ...d.data() }; if (x.outcome) x.outcome = normOutcome(x.outcome); return [d.id, x]; })); });
   sub("actions", docs => { state.data.actions = byId(docs); });
   sub("signatures", docs => { state.data.sigs = Object.fromEntries(docs.map(d => [d.id, { ...d.data() }])); });
   sub("audit", docs => { state.data.audit = Object.fromEntries(docs.map(d => [d.id, { ...d.data() }])); });

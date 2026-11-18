@@ -2,223 +2,228 @@
  [
   "PASS",
   "Dashboard loads with live figures",
-  783
+  623
  ],
  [
   "PASS",
   "Dashboard drill-down opens the filtered item list",
-  84
+  46
  ],
  [
   "PASS",
   "Item list sorts and paginates",
-  119
+  108
  ],
  [
   "PASS",
   "New item: validation blocks an empty form",
-  121
+  190
  ],
  [
   "PASS",
   "New item: duplicate warning, then create anyway with a unique reference",
-  441
+  428
  ],
  [
   "PASS",
   "Roster: add committee member",
-  342
+  410
  ],
  [
   "PASS",
   "New meeting brings forward all open items and roster signers",
-  520
+  3475
  ],
  [
   "PASS",
   "Workflow: issue agenda, start meeting",
-  505
+  434
  ],
  [
   "PASS",
   "Live minutes autosave on leaving the field",
-  2726
+  1230
  ],
  [
   "PASS",
   "Structured outcome and positions approved are saved per item",
-  1118
+  1080
  ],
  [
   "PASS",
   "Attendance is recorded and quorum shows only when set",
-  337
+  304
  ],
  [
   "PASS",
   "Concurrent edit is detected and offers keep theirs / both / mine",
-  394
+  378
  ],
  [
   "PASS",
   "Action validation rejects a past due date, then accepts a valid one",
-  451
+  404
  ],
  [
   "PASS",
   "End meeting; circulation guard requires a signer",
-  460
+  376
  ],
  [
   "PASS",
   "Add signer and circulate v1 (frozen snapshot)",
-  654
+  955
  ],
  [
   "PASS",
   "Present mode shows one request per screen; meeting pack PDF downloads",
-  1800
+  1793
  ],
  [
   "PASS",
   "Minutes download as a Word document",
-  231
+  321
  ],
  [
   "PASS",
   "Member requests a correction; secretary revises to v2",
-  779
+  1092
  ],
  [
   "PASS",
   "Member signs v2; Chairman approves; secretary archives",
-  1259
+  3989
  ],
  [
   "PASS",
   "Signed minutes do not close the item; closure needs actions done and evidence",
-  3116
+  3189
  ],
  [
   "PASS",
   "Secretary attaches a PDF to an item; unsupported types are refused with advice",
-  738
+  727
  ],
  [
   "PASS",
   "Audit trail records the lifecycle",
-  23
+  121
  ],
  [
   "PASS",
   "Reports page summarises the period and downloads Word and CSV",
-  305
+  388
  ],
  [
   "PASS",
   "Email to members is prepared for the email app (no email is sent)",
-  135
+  205
  ],
  [
   "PASS",
   "Attendance sign-in link must be https and shows on the Attendance tab",
-  1525
+  2001
  ],
  [
   "PASS",
   "Export hands a JSON file to the viewer",
-  235
+  320
  ],
  [
   "PASS",
   "Refused write shows a permission message and changes nothing",
-  3861
+  525
  ],
  [
   "PASS",
   "Secretary accepts a department request into a referenced item",
-  6708
+  2659
  ],
  [
   "PASS",
   "Requester (Contributor, not on roster) submits a request and sees only own requests",
-  1213
+  1045
  ],
  [
   "PASS",
   "No horizontal page scroll at 390px on dashboard",
-  419
+  518
  ],
  [
   "PASS",
   "No horizontal page scroll at 390px on items",
-  407
+  512
  ],
  [
   "PASS",
   "No horizontal page scroll at 390px on meetings",
-  407
+  513
  ],
  [
   "PASS",
   "No horizontal page scroll at 390px on requests",
-  407
+  509
  ],
  [
   "PASS",
   "No horizontal page scroll at 390px on reports",
-  406
+  515
+ ],
+ [
+  "PASS",
+  "No horizontal page scroll at 390px on overview",
+  514
  ],
  [
   "PASS",
   "No horizontal page scroll at 820px on dashboard",
-  420
+  519
  ],
  [
   "PASS",
   "Accessibility (axe, WCAG 2 AA) on dashboard",
-  874
+  814
+ ],
+ [
+  "PASS",
+  "Accessibility (axe, WCAG 2 AA) on overview",
+  828
  ],
  [
   "PASS",
   "Accessibility (axe, WCAG 2 AA) on items",
-  882
+  865
  ],
  [
   "PASS",
   "Accessibility (axe, WCAG 2 AA) on meetings",
-  1153
+  1138
  ],
  [
   "PASS",
   "Accessibility (axe, WCAG 2 AA) on requests",
-  748
+  789
  ],
  [
   "PASS",
   "Accessibility (axe, WCAG 2 AA) on review",
-  742
+  781
  ],
  [
   "PASS",
   "Accessibility (axe, WCAG 2 AA) on records",
-  951
+  961
  ],
  [
   "PASS",
   "Accessibility (axe, WCAG 2 AA) on reports",
-  940
- ],
- [
-  "PASS",
-  "Accessibility (axe, WCAG 2 AA) on admin",
-  853
+  1001
  ],
  [
   "PASS",
   "Performance: dashboard renders 300 items under 300 ms",
-  39,
-  "15 ms"
+  131,
+  "13 ms"
  ],
  [
   "PASS",

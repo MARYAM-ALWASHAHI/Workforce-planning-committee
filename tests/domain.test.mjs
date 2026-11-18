@@ -139,8 +139,8 @@ test("a person who is both member and Chairman keeps two separate entries", () =
 
 test("a deferred outcome keeps the item open and is not counted as decided", () => {
   const item = { id: "i1", status: "OPEN", createdAt: "2026-10-01", hcRequested: 2 };
-  const ctx = { items: { i1: item }, meetings: { m1: meeting({ status: "archived", agenda: ["i1"], date: "2026-10-14" }) }, minutes: { m1__i1: { meetingId: "m1", decision: "Deferred", outcome: "Deferred" } }, actions: {} };
-  assert.equal(D.itemStage(item, ctx), "Deferred");
+  const ctx = { items: { i1: item }, meetings: { m1: meeting({ status: "archived", agenda: ["i1"], date: "2026-10-14" }) }, minutes: { m1__i1: { meetingId: "m1", decision: "On hold", outcome: "On hold" } }, actions: {} };
+  assert.equal(D.itemStage(item, ctx), "On hold");
   assert.equal(D.charterKpis(ctx, "2026-11-11").decidedCount, 0);
   ctx.meetings.m2 = meeting({ id: "m2", status: "in_session", agenda: ["i1"], date: "2026-11-11" });
   assert.equal(D.itemStage(item, ctx), "Scheduled");
