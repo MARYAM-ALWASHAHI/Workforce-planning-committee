@@ -17,14 +17,20 @@ export const DEPARTMENTS = Object.freeze(["Operations", "Potline", "Carbon", "Ca
 /* ---------- Decisions: one structured outcome per item per meeting ---------- */
 /** "open" outcomes keep the item in front of the committee; "final" outcomes decide it. */
 export const OUTCOMES = Object.freeze({
-  "Approved":                    "final",
-  "Approved with conditions":    "final",
-  "Recommended to EXCO":         "final",
-  "Endorsed by circulation":     "final",
-  "Rejected":                    "final",
-  "Deferred":                    "open",
-  "Returned for clarification":  "open",
+  "Approved":       "final",
+  "Rejected":       "final",
+  "Re-evaluation":  "open",
+  "On hold":        "open",
 });
+/** Outcomes recorded before the four-option list map onto it, so old records still count and display. */
+export const LEGACY_OUTCOMES = Object.freeze({
+  "Approved with conditions": "Approved",
+  "Endorsed by circulation": "Approved",
+  "Recommended to EXCO": "On hold",
+  "Deferred": "On hold",
+  "Returned for clarification": "Re-evaluation",
+});
+export const normOutcome = o => (o && LEGACY_OUTCOMES[o]) || o || "";
 export const isFinalOutcome = o => OUTCOMES[o] === "final";
 export const BUDGETED = ["", "Budgeted", "Non-budgeted", "Not applicable"];
 
@@ -117,7 +123,7 @@ export function guardTransition(m, to, ctx) {
 }
 
 /* ---------- Items ---------- */
-export const ITEM_STAGES = ["Submitted", "Scheduled", "Under discussion", "Deferred", "Decided", "In follow-up", "Closed", "Withdrawn"];
+export const ITEM_STAGES = ["Submitted", "Scheduled", "Under discussion", "On hold", "Decided", "In follow-up", "Closed", "Withdrawn"];
 
 /** Minutes of one item, newest meeting first, each with its meeting. */
 export function itemMinutes(item, ctx) {
@@ -137,7 +143,7 @@ export function itemStage(item, ctx) {
   const mins = meetings.map(m => ctx.minutes[`${m.id}__${item.id}`]).filter(Boolean);
   const last = mins.find(x => x.outcome || x.decision?.trim());
   if (last?.outcome && !isFinalOutcome(last.outcome)) {
-    return meetings.some(m => ["preparation", "agenda_issued", "in_session"].includes(m.status) && !ctx.minutes[`${m.id}__${item.id}`]?.outcome) ? "Scheduled" : "Deferred";
+    return meetings.some(m => ["preparation", "agenda_issued", "in_session"].includes(m.status) && !ctx.minutes[`${m.id}__${item.id}`]?.outcome) ? "Scheduled" : "On hold";
   }
   const decided = !!last;
   if (decided) {
@@ -226,7 +232,7 @@ export function charterKpis(ctx, today) {
     const mins = itemMinutes(it, ctx).slice().reverse(); // oldest first
     const first = mins.find(x => isFinalOutcome(x.mn.outcome));
     if (!first || !it.createdAt || !first.m.date) continue;
-    decided.push({ it, days: Math.max(0, daysBetween(it.createdAt.slice(0, 10), first.m.date)), returned: !!it.returned || mins.some(x => x.mn.outcome === "Returned for clarification") });
+    decided.push({ it, days: Math.max(0, daysBetween(it.createdAt.slice(0, 10), first.m.date)), returned: !!it.returned || mins.some(x => x.mn.outcome === "Re-evaluation") });
   }
   const open = items.filter(isItemOpen);
   const age = it => it.createdAt ? daysBetween(it.createdAt.slice(0, 10), today) : 0;
@@ -277,6 +283,7 @@ export function validateMeeting(v) {
   if (!v.title || v.title.trim().length < 3) e.title = "Enter a meeting title.";
   if (!v.date || !/^\d{4}-\d{2}-\d{2}$/.test(v.date)) e.date = "Choose the meeting date.";
   if (v.attendanceLink && !/^https:\/\/[^\s"'<>]+$/i.test(v.attendanceLink.trim())) e.attendanceLink = "Enter a full link that starts with https://";
+  if (v.signLink && !/^https:\/\/[^\s"'<>]+$/i.test(v.signLink.trim())) e.signLink = "Enter a full link that starts with https://";
   return e;
 }
 export function validateClosure(v, item, actions, today) {

@@ -44,7 +44,7 @@ function docList(ctx, it, kind, canEdit) {
 }
 const refLink = it => `<a href="#items" class="ref" data-action="item.open" data-id="${esc(it.id)}">${esc(it.ref)}</a>`;
 const person = (ctx, uid) => `<span class="person">${esc(ctx.name(uid))}</span>`;
-const readOnlyNote = ctx => ctx.role === "Secretary" ? "" : msg("info", `You are signed in as <b>${esc(ctx.role)}</b>. You can view records${ctx.role === "Viewer" ? "" : " and sign minutes"}; only secretaries can change them.`);
+const readOnlyNote = () => "";
 
 /* ====================================================================== */
 /* Dashboard and analytics                                               */
@@ -88,7 +88,7 @@ export function attention(ctx) {
 
 
 /* ---------- item results and role homes ---------- */
-const APPROVED = ["Approved", "Approved with conditions", "Endorsed by circulation"];
+const APPROVED = ["Approved"];
 export const itemResult = (ctx, it) => latestOutcome(it, ctx.d)?.mn.outcome || "";
 /** Closed, withdrawn and rejected items live in Historical records, not in the working list. */
 export const isHistoric = (ctx, it) => it.status === "CLOSED" || it.status === "WITHDRAWN" || itemResult(ctx, it) === "Rejected";
@@ -112,20 +112,37 @@ function meetingHero(ctx, m, { label, open = true }) {
         <span class="eyebrow">${esc(label)} · ${esc(whenText(m.date, ctx.today))} · ${esc(meetingPhase(m, ctx.d.sigs).label)}</span>
         <div class="hero-top">${dateBlock(m.date)}<div class="hero-tt"><h2>${esc(m.title)}</h2>
           <p class="hero-meta"><span>${icon("clock")}${esc(p.wd)}${m.time ? `, ${esc(m.time)}` : ""}</span>${m.location ? `<span>${icon("pin")}${esc(m.location)}</span>` : ""}<span class="ref">${esc(m.ref)}</span></p></div></div>
-        <dl class="hero-stats"><div><dt>Items</dt><dd>${t.n}</dd></div><div><dt>Positions requested</dt><dd>${t.hc || "—"}</dd></div></dl>
+        <dl class="hero-stats"><div><dt>Items</dt><dd><button type="button" class="stat-link" data-action="${open ? "meeting.open" : "present.open"}" data-id="${esc(m.id)}">${t.n}</button></dd></div><div><dt>Positions requested</dt><dd>${t.hc || "—"}</dd></div></dl>
         <div class="hero-actions">${open ? `<button type="button" class="btn mark" data-action="meeting.open" data-id="${esc(m.id)}">Open meeting${icon("next")}</button>` : ""}${t.n ? `<button type="button" class="btn ${open ? "onnavy" : "mark"}" data-action="present.open" data-id="${esc(m.id)}">${icon("present")}<span>Present the agenda</span></button>` : ""}</div>
       </div>
-      <ol class="hero-agenda" aria-label="Agenda">${agenda.slice(0, 5).map((it, i) => `<li><span class="ha-n">${i + 1}</span><span class="ha-t"><b>${esc(it.title)}</b><span>${esc(it.dept)}${it.hcRequested ? ` · ${plural(Number(it.hcRequested), "position")}` : ""}</span></span></li>`).join("")}${agenda.length > 5 ? `<li class="ha-more">and ${agenda.length - 5} more</li>` : ""}${agenda.length ? "" : `<li class="ha-more">The agenda is empty.</li>`}</ol>
+      <ol class="hero-agenda" aria-label="Agenda">${agenda.slice(0, 5).map((it, i) => `<li><button type="button" class="ha-b" data-action="item.open" data-id="${esc(it.id)}"><span class="ha-n">${i + 1}</span><span class="ha-t"><b>${esc(it.title)}</b><span>${esc(it.dept)}${it.hcRequested ? ` · ${plural(Number(it.hcRequested), "position")}` : ""}</span></span></button></li>`).join("")}${agenda.length > 5 ? `<li class="ha-more"><button type="button" class="ha-b" data-action="meeting.open" data-id="${esc(m.id)}">and ${agenda.length - 5} more</button></li>` : ""}${agenda.length ? "" : `<li class="ha-more">The agenda is empty.</li>`}</ol>
     </section>`;
 }
-/** Home, by role. Secretary: current and last meeting. Chairman and members: item figures, then the meeting. */
+/** Secretary home figures: each opens the page behind it in one click. */
+function secretaryTiles(ctx) {
+  const reqs = pendingRequests(ctx).length;
+  const items = itemsArr(ctx).filter(i => !i.archived && !isHistoric(ctx, i)).length;
+  const overdue = actionsArr(ctx).filter(a => isOverdue(a, ctx.today)).length;
+  const sigs = meetingsArr(ctx).filter(m => m.status === "circulated").reduce((n, m) => n + signatureState(m, ctx.d.sigs).pending, 0);
+  return `<section class="kpi-strip" aria-label="Quick links">
+    ${tile("Request items", reqs, "inbox", reqs ? "info" : "", `data-action="nav.go" data-to="requests"`)}
+    ${tile("Open agenda items", items, "items", "", `data-action="nav.items" data-filter="${esc(JSON.stringify({ status: "open" }))}"`)}
+    ${tile("Overdue actions", overdue, "clock", overdue ? "bad" : "", `data-action="nav.actions" data-filter='{"overdue":true}'`)}
+    ${tile("Pending signatures", sigs, "sign", sigs ? "warn" : "", `data-action="nav.go" data-to="review"`)}
+  </section>`;
+}
+/** Home, by role. Every portal opens here, with the plant photo. */
 export function dashboard(ctx) {
-  const sec = ctx.role === "Secretary";
+  const sec = ctx.role === "Secretary", req = ctx.role === "Requester";
   const nm = nextMeeting(ctx);
   const last = meetingsArr(ctx).find(m => m.id !== nm?.id && !["preparation", "agenda_issued"].includes(m.status));
   const none = `<section class="hero empty"><div class="hero-main"><span class="eyebrow">${sec || ctx.role === "Chairman" ? "Current meeting" : "Next meeting"}</span><h2>No meeting is planned</h2>${sec ? `<div class="hero-actions"><button type="button" class="btn mark" data-action="meeting.new">${icon("plus")}<span>New meeting</span></button></div>` : ""}</div></section>`;
-  const head = `<section class="welcome" aria-label="Welcome"><div class="welcome-t"><span>Welcome to</span><b>WPC</b><i></i><p>Plan today. Build tomorrow.</p></div></section><header class="ph home-h"><div class="ph-row"><div class="ph-title"><h1>Home</h1></div>${sec ? `<div class="ph-actions">${btn("New agenda item", "item.new", { ic: "plus" })}${btn("New meeting", "meeting.new", { kind: "primary", ic: "plus" })}</div>` : ""}</div></header>`;
-  if (sec) return `${head}${nm ? meetingHero(ctx, nm, { label: "Current meeting" }) : none}${last ? meetingHero(ctx, last, { label: "Last meeting" }) : ""}`;
+  const report = ctx.s.downloads && !req ? btn("Report (PDF)", "report.oneclick", { ic: "download" }) : "";
+  const actions = sec ? `${report}${btn("New agenda item", "item.new", { ic: "plus" })}${btn("New meeting", "meeting.new", { kind: "primary", ic: "plus" })}`
+    : req ? btn("New request", "nav.request", { kind: "primary", ic: "plus" }) : report;
+  const head = `<section class="welcome" aria-label="Welcome"><div class="welcome-t"><span>Welcome to</span><b>WPC</b><i></i><p>Plan today. Build tomorrow.</p></div></section><header class="ph home-h"><div class="ph-row"><div class="ph-title"><h1>Home</h1></div>${actions ? `<div class="ph-actions">${actions}</div>` : ""}</div></header>`;
+  if (req) return `${head}${requesterTiles(ctx, allRequests(ctx).filter(r => r.uid === ctx.s.myId), true)}`;
+  if (sec) return `${head}${secretaryTiles(ctx)}${nm ? meetingHero(ctx, nm, { label: "Current meeting" }) : none}${last ? meetingHero(ctx, last, { label: "Last meeting" }) : ""}`;
   const chair = ctx.role === "Chairman";
   return `${head}${itemTiles(ctx)}${nm ? meetingHero(ctx, nm, { label: chair ? "Current meeting" : "Next meeting", open: false }) : none}${chair ? chartCards(ctx) : ""}`;
 }
@@ -326,12 +343,12 @@ export function itemPanel(ctx, it) {
             <div class="form-actions wide">${btn("Close item", null, { kind: "primary", type: "submit" })}</div></form>
           <span class="lbl">Evidence documents</span>${docList(ctx, it, "closure", !!ctx.s.assets)}` : `<p class="empty">Open.</p>`}
     </section>
-    <section class="sec"><h3>Change log</h3>
+    ${sec ? `<section class="sec"><h3>Change log</h3>
       ${audit.length ? `<ul class="log">${audit.map(e => `<li><span class="hint">${fmtDateTime(e.at)}</span> ${esc(ctx.name(e.by))}: ${esc(e.action)}${e.detail ? ` <span class="hint">(${esc(e.detail)})</span>` : ""}</li>`).join("")}</ul>` : `<p class="empty">No changes logged yet.</p>`}
-    </section>
+    </section>` : ""}
   </div>`;
 }
-export const outcomeTone = o => ({ Approved: "ok", "Approved with conditions": "ok", "Recommended to EXCO": "info", "Endorsed by circulation": "ok", Rejected: "bad", Deferred: "warn", "Returned for clarification": "warn" }[o] || "neutral");
+export const outcomeTone = o => ({ Approved: "ok", Rejected: "bad", "Re-evaluation": "warn", "On hold": "warn" }[o] || "neutral");
 const actionStatusSelect = a => `<select class="inline-select" data-action="action.status" data-id="${esc(a.id)}" aria-label="Status of ${esc(a.text)}">${Object.entries(ACTION_LABELS).map(([k, l]) => `<option value="${k}" ${a.status === k ? "selected" : ""}>${l}</option>`).join("")}</select>`;
 
 export const manpowerFields = (v, errors = {}) => `<fieldset class="fieldset wide"><legend>Manpower details</legend><div class="form inner">
@@ -419,10 +436,10 @@ export function meetingDetail(ctx, m) {
   }
   const tools = [];
   if (agenda.length) tools.push(btn("Present", "present.open", { ic: "present", data: { id: m.id } }), btn(m.snapshot ? `Minutes v${m.version}` : "Draft minutes", "minutes.view", { ic: "eye", data: { id: m.id } }));
-  if (sec && agenda.length && m.status !== "archived") tools.push(btn("Email members", "email.members", { ic: "mail", data: { id: m.id } }));
+  if (sec && agenda.length) tools.push(m.snapshot ? btn("Email minutes", "email.minutes", { ic: "mail", data: { id: m.id } }) : m.status !== "archived" ? btn("Email members", "email.members", { ic: "mail", data: { id: m.id } }) : "");
   const q = quorumState(m, ctx.d.roster.quorum);
   const t = agendaTotals(ctx, m), p = m.date ? dayPart(m.date) : null;
-  const tabs = [["agenda", `Agenda and minutes (${agenda.length})`], ["attendance", `Attendance (${q.present})`], ["signatures", "Signatures"], ["versions", `Versions (${m.versions.length})`], ["log", "Change log"]];
+  const tabs = [["agenda", `Agenda and minutes (${agenda.length})`], ["attendance", `Attendance (${q.present})`], ["signatures", "Signatures"], ["versions", `Versions (${m.versions.length})`], ...(sec ? [["log", "Change log"]] : [])];
   return `<nav class="crumbs with-back" aria-label="Breadcrumb">${backBtn()}<a href="#meetings" data-action="meeting.back">Meetings</a><span aria-hidden="true">/</span><span aria-current="page">${esc(m.title)}</span></nav>
   <header class="mhero">
     <div class="mhero-top">${dateBlock(m.date)}
@@ -434,47 +451,29 @@ export function meetingDetail(ctx, m) {
     <div class="mhero-actions"><div class="mh-tools">${tools.join("")}</div><div class="mh-next">${transitions.join("")}</div></div>
   </header>
   ${stepper(ctx, m)}
-  ${meetingGuide(ctx, m, ph, s, agenda)}
   ${banners(ctx, m, ph, s)}
   <div class="tabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" aria-selected="${tab === k}" class="tab ${tab === k ? "on" : ""}" data-action="meeting.tab" data-tab="${k}">${esc(l)}</button>`).join("")}</div>
   <div class="tabpanel" role="tabpanel">
-  ${tab === "agenda" ? agendaTab(ctx, m, agenda) : tab === "attendance" ? attendanceTab(ctx, m, q) : tab === "signatures" ? signaturesTab(ctx, m, s) : tab === "versions" ? versionsTab(ctx, m) : meetingLog(ctx, m)}
+  ${tab === "attendance" ? attendanceTab(ctx, m, q) : tab === "signatures" ? signaturesTab(ctx, m, s) : tab === "versions" ? versionsTab(ctx, m) : tab === "log" && sec ? meetingLog(ctx, m) : agendaTab(ctx, m, agenda)}
   </div>`;
 }
 
-/** "What happens now": the steps for the viewer's role at this stage, and who the meeting is waiting on. */
-function meetingGuide(ctx, m, ph, s, agenda) {
-  const role = ctx.role, me = ctx.s.myId;
-  const isMember = me && m.members.includes(me), isChair = me && m.chairman === me;
-  const missing = agenda.filter(it => !(ctx.d.minutes[`${m.id}__${it.id}`] || {}).outcome);
-  const sec = role === "Secretary";
-  const G = {
-    preparation: { wait: "Secretaries are preparing the agenda.",
-      sec: ["Check the agenda: add or remove items so it holds everything ready for decision.", "Open each item and check its request file is complete (positions, grade, budget, documents).", "Under Edit details, set the time, location, Chairman and the attendance sign-in link (DocuSign).", "Click Issue agenda."],
-      other: ["Nothing to do yet. You can already read the requests below."] },
-    agenda_issued: { wait: "Agenda issued. The meeting has not started.",
-      sec: ["Click Email members to send the agenda, or download the Meeting pack (PDF) and share it.", "On the meeting day, click Start meeting."],
-      other: ["Read each request before the meeting: use Present or download the Meeting pack (PDF).", "Note your questions for the department."] },
-    in_session: { wait: `Meeting in progress: ${agenda.length - missing.length} of ${agenda.length} items decided.`,
-      sec: ["Pick an item from the list on the left (one at a time).", "Step 1 Discussion, step 2 Outcome and positions approved, step 3 Decision wording, step 4 Follow-up actions.", "Record attendance on the Attendance tab.", missing.length ? `${missing.length} item${missing.length > 1 ? "s" : ""} still need an outcome. When all are done, click End meeting.` : "All items have an outcome. Click End meeting."],
-      other: ["Follow along: each item shows its request file, and decisions appear as the secretaries record them."] },
-    drafting: { wait: "Meeting held. Secretaries are finishing the minutes.",
-      sec: [missing.length ? `Complete the outcome for: ${missing.map(i => i.ref).join(", ")}.` : "Every item has an outcome.", "Read through the decision wording and actions once more.", "Check who signs on the Signatures tab.", `Click Circulate minutes as v${m.version + 1}. The minutes are frozen and members are asked to sign.`],
-      other: ["Nothing to do yet. You will be asked to sign when the minutes are circulated."] },
-    circulated: { wait: ph.key === "correction" ? "A correction was requested. Secretaries will issue a new version." : !s.allSigned ? `Waiting for member signatures (${s.signed} of ${s.total}).` : !s.chairApproved && m.chairman ? `Waiting for the Chairman (${esc(ctx.name(m.chairman))}).` : "Approved. Ready to archive.",
-      sec: ph.key === "correction" ? ["Read the correction request in the red box.", "Click Revise minutes, fix the text, then circulate the new version."] : !s.allSigned ? ["Follow signatures on the Signatures tab.", "Remind members who have not signed."] : ["Click Archive approved minutes. The record is locked."],
-      member: ["Read the minutes below.", "Click Sign, or Request correction and say what must change."],
-      chair: s.allSigned ? ["Read the minutes below.", "Click Approve minutes, or Request correction."] : [`Approval opens when all members have signed (${s.signed} of ${s.total}).`],
-      other: ["The minutes are under review by the committee."] },
-    archived: { wait: "Final minutes approved and locked.",
-      sec: ["Download the final minutes (PDF) for the file.", "Follow up the actions. Close each item from Agenda items when its follow-up is done and evidence is recorded."],
-      other: ["Download the final minutes (PDF) if you need a copy."] },
-  }[m.status];
-  if (!G) return "";
-  const steps = sec ? G.sec : isChair && G.chair ? G.chair : isMember && G.member && !sigFor(m, me, ctx.d.sigs) ? G.member : G.other;
-  return `<section class="guide" aria-label="What happens now"><div class="guide-h"><span class="guide-tag">What happens now</span><b>${G.wait}</b></div>
-    <ol class="guide-steps">${steps.map(t => `<li>${t}</li>`).join("")}</ol>
-    <span class="guide-role">You are viewing as ${esc(role)}${isChair && role !== "Secretary" ? " (Chairman of this meeting)" : ""}</span></section>`;
+/** The signing banner. It always comes last, under the minutes, so people read before they sign. */
+export function signBox(ctx, m) {
+  if (m.status !== "circulated") return "";
+  const me = ctx.s.myId; if (!me) return "";
+  const s = signatureState(m, ctx.d.sigs);
+  const isMember = m.members.includes(me), isChair = m.chairman === me;
+  const mine = isMember ? sigFor(m, me, ctx.d.sigs) : null;
+  const ds = safeUrl(m.signLink);
+  const signBtn = (label, action) => btn(label, action, { kind: "primary", ic: "sign", data: { id: m.id } });
+  let body = "";
+  if (isChair && s.allSigned && !s.chairApproved) body = `<div class="sb-t"><b>All ${s.total} members signed v${m.version}</b><span>Your final approval${ds ? " in DocuSign" : ""}.</span></div><div class="sb-a">${btn("Request correction", "sig.correct", { data: { id: m.id } })}${signBtn(ds ? "Approve in DocuSign" : "Approve minutes", "sig.approve")}</div>`;
+  else if (isMember && !mine) body = `<div class="sb-t"><b>Your signature on minutes v${m.version}</b><span>No comments: sign${ds ? " in DocuSign" : ""}. Comments: request a correction.</span></div><div class="sb-a">${btn("Request correction", "sig.correct", { data: { id: m.id } })}${signBtn(ds ? "Sign in DocuSign" : `Sign v${m.version}`, "sig.sign")}</div>`;
+  else if (isMember && mine) body = `<div class="sb-t"><b>${mine.status === "signed" ? `You signed v${m.version}` : `You asked for a correction on v${m.version}`}</b><span>${fmtDateTime(mine.at)}</span></div>`;
+  else if (isChair && s.chairApproved) body = `<div class="sb-t"><b>You approved v${m.version}</b></div>`;
+  else if (isChair) body = `<div class="sb-t"><b>Waiting for members</b><span>${s.signed} of ${s.total} signed</span></div>`;
+  return body ? `<section class="signbox" aria-label="Sign the minutes">${body}</section>` : "";
 }
 
 function banners(ctx, m, ph, s) {
@@ -484,10 +483,6 @@ function banners(ctx, m, ph, s) {
   if (m.status === "circulated") {
     const mine = me ? sigFor(m, me, ctx.d.sigs) : null;
     if (ph.key === "correction" && ctx.role === "Secretary") out.push(msg("error", `<b>Correction requested on v${m.version}.</b> ${s.corrections.map(c => `${esc(ctx.name(c.user))}: “${esc(c.sig.comment)}”`).join(" · ")}`, btn("Revise minutes (new version)", "meeting.transition", { kind: "primary", data: { id: m.id, to: "drafting" } })));
-    if (isMember && !mine) out.push(msg("info", `<b>Your signature is needed on version ${m.version}.</b> Read the minutes below, then sign or request a correction.`, btn(`Sign v${m.version}`, "sig.sign", { kind: "primary", ic: "sign", data: { id: m.id } }) + btn("Request correction", "sig.correct", { data: { id: m.id } })));
-    if (isMember && mine) out.push(msg(mine.status === "signed" ? "ok" : "warn", mine.status === "signed" ? `You signed v${m.version} on ${fmtDateTime(mine.at)}.` : `You requested a correction on v${m.version}. The secretaries will issue a new version for you to sign.`));
-    if (isChair && s.allSigned && !s.chairApproved) out.push(msg("info", `<b>All ${s.total} members have signed v${m.version}.</b> Your final approval is required.`, btn("Approve minutes", "sig.approve", { kind: "primary", data: { id: m.id } }) + btn("Request correction", "sig.correct", { data: { id: m.id } })));
-    if (isChair && !s.allSigned) out.push(msg("info", `Chairman approval opens once all members have signed (${s.signed}/${s.total}).`));
     if (ph.key === "signed" && ctx.role === "Secretary") out.push(msg("warn", "All members signed, but no Chairman is set for this meeting. Set the Chairman under Edit details to collect final approval, or archive without it if your procedure allows."));
   }
   if (m.status === "archived") out.push(msg("ok", `Final minutes v${m.version} archived on ${fmtDateTime(m.archivedAt)}. The record is locked.`));
@@ -502,8 +497,8 @@ function attendanceTab(ctx, m, q) {
   const att = m.attendance || {};
   const link = safeUrl(m.attendanceLink);
   return `<section class="card"><div class="card-h"><h2>Attendance</h2><span class="hint">${q.required ? `Quorum: ${q.required} present. ${q.met ? "Met." : "Not met."}` : "Quorum not set. A secretary can set it on the Meetings page."}</span></div>
-    <div class="sign-in-link">${link ? `<a class="btn" href="${esc(link)}" target="_blank" rel="noopener">${icon("sign")}Open attendance sign-in sheet</a><span class="hint">${esc(hostOf(link))}. Opens outside WPC. Check who signed there, then record attendance below.</span>` : `<span class="hint">No sign-in link yet. ${ctx.role === "Secretary" ? "Paste the DocuSign (or other) attendance link under Edit details." : ""}</span>`}</div>
-    ${people.length ? `<div class="table-scroll"><table class="grid compact"><thead><tr><th scope="col">Name</th><th scope="col">Committee role</th><th scope="col">Attendance</th></tr></thead><tbody>${people.map(u => `<tr><td>${person(ctx, u)}</td><td>${u === (m.chairman || ctx.d.roster.chairman) ? "Chairman" : "Member"}</td><td>${edit ? `<select class="inline-select" data-action="attendance.set" data-id="${esc(m.id)}" data-user="${esc(u)}" aria-label="Attendance of ${esc(ctx.name(u))}"><option value="">Not recorded</option>${ATTENDANCE.map(a => `<option ${att[u] === a ? "selected" : ""}>${a}</option>`).join("")}</select>` : att[u] ? badge(att[u], att[u] === "Present" ? "ok" : att[u] === "Absent" ? "bad" : "neutral") : "—"}</td></tr>`).join("")}</tbody></table></div>` : `<p class="empty">No committee people yet. Add committee members on the Meetings page, or signers under Signatures.</p>`}
+    <div class="sign-in-link">${link ? `<a class="btn" href="${esc(link)}" target="_blank" rel="noopener">${icon("sign")}Open attendance sign-in sheet</a>` : ""}</div>
+    ${people.length ? `<div class="table-scroll"><table class="grid compact"><thead><tr><th scope="col">Name</th><th scope="col">Committee role</th><th scope="col">Attendance</th></tr></thead><tbody>${people.map(u => `<tr><td>${person(ctx, u)}</td><td>${u === (m.chairman || ctx.d.roster.chairman) ? "Chairman" : "Member"}</td><td>${edit ? `<select class="inline-select" data-action="attendance.set" data-id="${esc(m.id)}" data-user="${esc(u)}" aria-label="Attendance of ${esc(ctx.name(u))}"><option value="">Not recorded</option>${ATTENDANCE.map(a => `<option ${att[u] === a ? "selected" : ""}>${a}</option>`).join("")}</select>` : att[u] ? badge(att[u], att[u] === "Present" ? "ok" : att[u] === "Absent" ? "bad" : "neutral") : "—"}</td></tr>`).join("")}</tbody></table></div>` : `<p class="empty">No committee people yet.</p>`}
     ${edit ? `<p class="hint">Attendance is part of the minutes and is frozen with each circulated version.</p>` : ""}
   </section>`;
 }
@@ -516,7 +511,7 @@ function presenceFor(ctx, key) {
 function agendaTab(ctx, m, agenda) {
   const sec = ctx.role === "Secretary";
   const editAgenda = sec && canEditAgenda(m), editMin = sec && canEditMinutes(m);
-  if (m.status === "circulated" || m.status === "archived") return minutesDocument(ctx, m, m.snapshot);
+  if (m.status === "circulated" || m.status === "archived") return minutesDocument(ctx, m, m.snapshot) + signBox(ctx, m);
   const candidates = Object.values(ctx.d.items).filter(i => isItemOpen(i) && !i.archived && !m.agenda.includes(i.id));
   return `
   ${editAgenda ? `<div class="toolbar">
@@ -551,7 +546,7 @@ function agendaWorkspace(ctx, m, agenda, editAgenda, editMin) {
     <span class="hint">Item ${idx + 1} of ${agenda.length}</span>
     ${btn(idx === agenda.length - 1 ? "Last item" : "Next item", "agenda.step", { kind: idx === agenda.length - 1 ? "secondary" : "primary", data: { id: m.id, dir: 1 }, disabled: idx === agenda.length - 1 })}
   </div>`;
-  return `<div class="agenda-top">${switcher}<span class="hint">Use the list to move between items. Everything you type is saved when you leave a field.</span></div>
+  return `<div class="agenda-top">${switcher}</div>
   <div class="agenda-ws">${rail}<div class="agenda-focus">${minuteBlock(ctx, m, it, idx + 1, editAgenda, editMin)}${pager}</div></div>`;
 }
 
@@ -567,9 +562,9 @@ function minuteBlock(ctx, m, it, n, editAgenda, editMin) {
   const step = (k, title, body, done) => `<section class="rec-step ${done ? "done" : ""}"><div class="rec-n" aria-hidden="true">${done ? icon("actions") : k}</div><div class="rec-b"><h4>${title}</h4>${body}</div></section>`;
   return `<article class="card minute" aria-labelledby="mi-${esc(key)}">
     <div class="minute-h"><div><span class="num-badge">${n}</span> ${refLink(it)} <h3 id="mi-${esc(key)}">${esc(it.title)}</h3></div>
-      <div class="minute-tools">${presenceFor(ctx, key)}${badge(stageOf(ctx, it))}${btn("Request sheet (PDF)", "pdf.item", { kind: "ghost", ic: "download", data: { id: it.id } })}${editAgenda ? btn("Remove", "agenda.remove", { kind: "ghost", data: { id: m.id, item: it.id } }) : ""}</div></div>
-    <details class="dossier" ${focused || !showMin ? "open" : ""}><summary><span>Request file</span><span class="hint">Everything the committee needs to decide this item</span></summary>${itemDossier(ctx, m, it)}</details>
-    ${showMin ? `<div class="record"><div class="record-h"><h4>Record the decision</h4><span class="hint">Work down the steps. Each field saves when you leave it.</span></div>
+      <div class="minute-tools">${presenceFor(ctx, key)}${badge(stageOf(ctx, it))}${btn("Present", "present.open", { kind: "ghost", ic: "present", data: { id: m.id, i: n - 1 } })}${btn("Request sheet (PDF)", "pdf.item", { kind: "ghost", ic: "download", data: { id: it.id } })}${editAgenda ? btn("Remove", "agenda.remove", { kind: "ghost", data: { id: m.id, item: it.id } }) : ""}</div></div>
+    <details class="dossier" ${focused || !showMin ? "open" : ""}><summary><span>Request file</span></summary>${itemDossier(ctx, m, it)}</details>
+    ${showMin ? `<div class="record"><div class="record-h"><h4>Record the decision</h4></div>
       ${step(1, "Discussion", `<div class="minute-grid one">${ta("discussion", "Summary of the discussion", "Key points raised, questions to the department, answers given")}</div>`, !!mn.discussion?.trim())}
       ${step(2, "Outcome", `<div class="outcome-row">${editMin
         ? `<div class="field"><label for="out-${key}">Outcome<span class="req" aria-hidden="true">*</span></label><select id="out-${key}" data-action="minute.outcome" data-minute="${esc(key)}"><option value="">Choose…</option>${Object.keys(OUTCOMES).map(o => `<option ${mn.outcome === o ? "selected" : ""}>${o}</option>`).join("")}</select></div>
@@ -600,7 +595,7 @@ function itemDossier(ctx, m, it) {
     </dl>
     <div class="dossier-sec"><span class="lbl">Request and justification</span><p class="pre dossier-text">${esc(it.request || "—")}</p></div>
     <div class="dossier-cols">
-      <div class="dossier-sec"><span class="lbl">Supporting documents (${docs.length})</span>${docs.length ? `<ul class="docs">${docs.map(a => `<li>${icon("items")}<a href="${esc(fileUrl(a.id))}" target="_blank" rel="noopener">${esc(a.name)}</a><span class="hint">${esc(fmtSize(a.size || 0))} · added ${fmtDate(a.at)}</span></li>`).join("")}</ul>` : `<p class="empty">None attached. The department can email slides to the secretaries, who attach them as PDF.</p>`}</div>
+      <div class="dossier-sec"><span class="lbl">Supporting documents (${docs.length})</span>${docs.length ? `<ul class="docs">${docs.map((a, k) => `<li>${icon("items")}<a href="${esc(fileUrl(a.id))}" target="_blank" rel="noopener">${esc(a.name)}</a>${btn("Present", "present.attach", { kind: "ghost", ic: "present", data: { id: m.id, item: it.id, d: k } })}</li>`).join("")}</ul>` : `<p class="empty">None attached.</p>`}</div>
       <div class="dossier-sec"><span class="lbl">Earlier committee decisions (${prior.length})</span>${prior.length ? `<ul class="history">${prior.map(p => { const pm = ctx.d.minutes[`${p.id}__${it.id}`] || {}; return `<li><div><b>${fmtDate(p.date)}</b> <span class="hint">${esc(p.ref)}</span> ${pm.outcome ? badge(pm.outcome, outcomeTone(pm.outcome)) : ""}</div><p>${esc(pm.decision || "No decision recorded")}</p></li>`; }).join("")}</ul>` : `<p class="empty">First time at the committee.</p>`}</div>
     </div>
     ${openActs.length ? `<div class="dossier-sec"><span class="lbl">Open follow-up from earlier meetings (${openActs.length})</span><ul class="history">${openActs.map(a => `<li><div>${actionBadge(a, ctx.today)} <b>${esc(a.text)}</b></div><p class="hint">${esc(a.owner)} · due ${fmtDate(a.due)}</p></li>`).join("")}</ul></div>` : ""}
@@ -613,7 +608,7 @@ export function minutesDocument(ctx, m, snap, { draft = false } = {}) {
   const s = signatureState(m, ctx.d.sigs);
   const att = snap.attendance || {};
   const who = a => Object.entries(att).filter(([, v]) => v === a).map(([u]) => ctx.name(u));
-  const hcA = snap.items.reduce((n, x) => n + (["Rejected", "Deferred", "Returned for clarification", ""].includes(x.outcome) ? 0 : Number(x.hcApproved) || 0), 0);
+  const hcA = snap.items.reduce((n, x) => n + (x.outcome !== "Approved" ? 0 : Number(x.hcApproved) || 0), 0);
   const fact = (l, v) => v == null || v === "" ? "" : `<div><dt>${l}</dt><dd>${v}</dd></div>`;
   return `<article class="minutes-doc ${draft ? "is-draft" : ""}" aria-label="Minutes ${draft ? "draft" : `version ${snap.v}`}">
     <header class="doc-head"><div class="doc-brand"><span class="brand-mark" aria-hidden="true">WPC</span><div><span class="lbl">Workforce Planning Committee</span><b>Minutes of meeting</b></div></div>
@@ -632,11 +627,11 @@ export function minutesDocument(ctx, m, snap, { draft = false } = {}) {
       ${x.actions.length ? `<div><span class="lbl">Follow-up actions</span><table class="grid compact"><thead><tr><th scope="col">Action</th><th scope="col">Responsible</th><th scope="col">Due</th></tr></thead><tbody>${x.actions.map(a => `<tr><td>${esc(a.text)}</td><td>${esc(a.owner)}</td><td>${fmtDate(a.due)}</td></tr>`).join("")}</tbody></table></div>` : ""}
     </section>`).join("")}
     <footer class="doc-sec"><h3>Signatures${draft ? "" : ` on version ${m.version}`}</h3>
-      ${draft ? `<p class="hint">Signatures are collected after the secretaries circulate the minutes.</p>` : `<div class="table-scroll"><table class="grid compact"><thead><tr><th scope="col">Name</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Date and time</th></tr></thead><tbody>
+      ${draft ? "" : `<div class="table-scroll"><table class="grid compact"><thead><tr><th scope="col">Name</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Date and time</th></tr></thead><tbody>
       ${s.rows.map(r => `<tr><td>${esc(ctx.name(r.user))}</td><td>Member</td><td>${r.sig ? badge(r.sig.status === "signed" ? "Signed" : "Correction requested") : badge("Pending")}</td><td>${r.sig ? fmtDateTime(r.sig.at) : "—"}</td></tr>`).join("")}
       ${m.chairman ? (() => { const c = sigFor(m, m.chairman, ctx.d.sigs, "chairman"); return `<tr><td>${esc(ctx.name(m.chairman))}</td><td>Chairman</td><td>${c ? badge(c.status === "approved" ? "Approved" : "Correction requested") : badge("Pending")}</td><td>${c ? fmtDateTime(c.at) : "—"}</td></tr>`; })() : ""}
       </tbody></table></div>`}
-      <p class="hint">Electronic sign-off recorded in WPC against the signer's account. Not a qualified electronic signature.</p></footer>
+</footer>
   </article>`;
 }
 /** Full-screen reader for the minutes (current version, or the draft built from what is recorded so far). */
@@ -646,7 +641,7 @@ export function minutesViewer(ctx, m) {
   return `<div class="docview" role="dialog" aria-modal="true" aria-label="Minutes of ${esc(m.title)}">
     <header class="dv-bar"><div class="pr-meta"><span class="brand-mark" aria-hidden="true">WPC</span><span>${esc(m.ref)} · ${draft ? "Draft minutes" : `Minutes v${m.version}`}</span></div>
       <div class="pr-tools">${ctx.s.downloads ? `${btn("PDF", "minutes.pdf", { kind: "primary", ic: "download", data: { id: m.id } })}${btn("Word", "minutes.download", { ic: "download", title: "Word file for editing on a computer", data: { id: m.id } })}` : ""}<button class="btn ghost icon-only" data-action="doc.close" aria-label="Close">${icon("close")}</button></div></header>
-    <div class="dv-scroll" tabindex="-1"><div class="dv-page">${minutesDocument(ctx, m, snap, { draft })}</div></div>
+    <div class="dv-scroll" tabindex="-1"><div class="dv-page">${minutesDocument(ctx, m, snap, { draft })}</div>${draft ? "" : signBox(ctx, m)}</div>
   </div>`;
 }
 
@@ -657,11 +652,7 @@ function signaturesTab(ctx, m, s) {
     ${sec ? `<div class="picker"><label for="member-q">Add member</label><input id="member-q" data-action="member.search" data-id="${esc(m.id)}" autocomplete="off" placeholder="Type a name"><div class="menu" id="member-menu" hidden></div></div>` : ""}
   </section>
   <section class="card"><div class="card-h"><h2>Chairman</h2></div>
-    ${m.chairman ? `<p>${person(ctx, m.chairman)} ${(() => { const c = sigFor(m, m.chairman, ctx.d.sigs, "chairman"); return c ? badge(c.status === "approved" ? "Approved" : "Correction requested") : m.status === "circulated" ? badge("Pending") : ""; })()}</p>` : `<p class="empty">No Chairman set. Set one in Edit details.</p>`}
-    <h3>Reminders</h3>
-    <p class="hint">WPC shows a banner to each member who still has to sign. It does not send email. To remind people by email, copy this text into Outlook.</p>
-    <textarea id="reminder-text" readonly rows="4">Dear members, the minutes of ${esc(m.title)} (${fmtDate(m.date)}), version ${m.version || 1}, are ready for your review. Please open WPC, read the minutes and sign them, or request a correction.${s.pending ? ` Pending: ${s.rows.filter(r => !r.sig || r.sig.status !== "signed").map(r => ctx.name(r.user)).join(", ")}.` : ""}</textarea>
-    ${btn("Copy reminder text", "copy", { data: { target: "reminder-text" } })}
+    ${m.chairman ? `<p>${person(ctx, m.chairman)} ${(() => { const c = sigFor(m, m.chairman, ctx.d.sigs, "chairman"); return c ? badge(c.status === "approved" ? "Approved" : "Correction requested") : m.status === "circulated" ? badge("Pending") : ""; })()}</p>` : `<p class="empty">No Chairman set.</p>`}
   </section></div>`;
 }
 
@@ -698,6 +689,7 @@ export function meetingForm(ctx, m, { errors = {}, values = null } = {}) {
     ${field({ id: "time", label: "Start time", type: "time", value: v.time || "" })}
     ${field({ id: "location", label: "Location", value: v.location || "", attrs: 'maxlength="80"', hint: "Room, or Teams" })}
     ${field({ id: "attendanceLink", label: "Attendance sign-in link (DocuSign or other)", type: "url", value: v.attendanceLink || "", wide: true, error: errors.attendanceLink, hint: "Paste the envelope or sign-in sheet link, starting with https://. WPC links to it; it does not read signatures from DocuSign.", attrs: 'maxlength="500" placeholder="https://"' })}
+    ${field({ id: "signLink", label: "Minutes signing link (DocuSign)", type: "url", value: v.signLink || "", wide: true, error: errors.signLink })}
     ${field({ id: "chairman", label: "Chairman (final approval)", value: v.chairman || roster.chairman || "", options: memberOpts, hint: "People come from the committee members on the Meetings page." })}
     ${!m ? `<label class="chk wide"><input type="checkbox" name="bring" ${openCount ? "checked" : "disabled"}> Bring forward all ${openCount} open items</label>
     <label class="chk wide"><input type="checkbox" name="roster" checked> Add the ${(roster.members || []).length} roster members as signers</label>` : ""}
@@ -774,11 +766,12 @@ export function recordsView(ctx) {
   const pastState = i => i.status === "WITHDRAWN" ? badge("Withdrawn", "neutral") : itemResult(ctx, i) === "Rejected" ? badge("Rejected", "bad") : badge("Closed", "ok");
   return `${pageHeader({ title: "Historical records", actions: ctx.role === "Secretary" ? btn("Export data (JSON)", "data.export", { ic: "download" }) + btn("Export items (CSV)", "data.exportCsv", { ic: "download" }) : "" })}
   <section class="card"><div class="card-h"><h2>Closed and rejected items</h2><span class="pill">${past.length}</span></div>
-    ${past.length ? `<div class="table-scroll"><table class="grid compact" id="tbl-past"><thead><tr><th scope="col">Reference</th><th scope="col">Item</th><th scope="col">Department</th><th scope="col">Result</th><th scope="col">Last decision</th><th scope="col">Closed</th></tr></thead><tbody>${past.map(i => `<tr class="clickable" data-action="item.open" data-id="${esc(i.id)}" tabindex="0"><td class="ref">${esc(i.ref)}</td><td>${esc(i.title)}</td><td>${esc(i.dept)}</td><td>${pastState(i)}</td><td>${esc(itemResult(ctx, i) || "—")}</td><td>${i.closedDate ? fmtDate(i.closedDate) : "—"}</td></tr>`).join("")}</tbody></table></div>` : `<p class="empty">No closed or rejected items yet.</p>`}
+    ${past.length ? `<div class="table-scroll"><table class="grid compact" id="tbl-past"><thead><tr><th scope="col">Reference</th><th scope="col">Item</th><th scope="col">Department</th><th scope="col">Owner</th><th scope="col">State</th><th scope="col">Last decision</th><th scope="col">Closed</th></tr></thead><tbody>${past.map(i => `<tr class="clickable" data-action="item.open" data-id="${esc(i.id)}" tabindex="0"><td class="ref">${esc(i.ref)}</td><td>${esc(i.title)}</td><td>${esc(i.dept)}</td><td>${esc(i.owner || "—")}</td><td>${pastState(i)}</td><td>${esc(itemResult(ctx, i) || "—")}</td><td>${i.closedDate ? fmtDate(i.closedDate) : "—"}</td></tr>`).join("")}</tbody></table></div>` : `<p class="empty">No closed or rejected items yet.</p>`}
   </section>
   <section class="card"><div class="card-h"><h2>Archived minutes</h2></div>
     ${archivedMeetings.length ? `<table class="grid compact"><thead><tr><th scope="col">Reference</th><th scope="col">Meeting</th><th scope="col">Date</th><th scope="col">Final version</th><th scope="col">Archived</th></tr></thead><tbody>${archivedMeetings.map(m => `<tr><td class="ref">${esc(m.ref)}</td><td><a href="#meetings" data-action="meeting.open" data-id="${esc(m.id)}">${esc(m.title)}</a></td><td>${fmtDate(m.date)}</td><td>v${m.version}</td><td>${fmtDateTime(m.archivedAt)}</td></tr>`).join("")}</tbody></table>` : `<p class="empty">No minutes archived yet.</p>`}
   </section>
+  ${ctx.role !== "Secretary" ? "" : `<section class="card-h log-h"><h2>Activity log</h2></section>
   <section class="filterbar" aria-label="Audit filters">
     <label class="fb search">${icon("search")}<input type="search" data-action="filter.audit" data-key="q" value="${esc(f.q)}" placeholder="Search reference or event" aria-label="Search audit trail"></label>
     <label class="fb"><span>Record type</span><select data-action="filter.audit" data-key="entity">${[["", "All"], ["item", "Items"], ["meeting", "Meetings"], ["minutes", "Minutes"], ["action", "Actions"], ["signature", "Signatures"], ["roster", "Roster"]].map(([v, l]) => `<option value="${v}" ${f.entity === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
@@ -791,7 +784,7 @@ export function recordsView(ctx) {
       { key: "ref", label: "Reference", render: e => `<span class="ref">${esc(e.ref || "")}</span>` },
       { key: "action", label: "Event" },
       { key: "detail", label: "Detail", sortable: false, render: e => `<span class="hint">${esc(e.detail || "")}</span>` },
-    ] })}`;
+    ] })}`}`;
 }
 
 /** Committee members used for new meetings and for the Chairman and Member roles. Secretary only, on the Meetings page. */
@@ -844,6 +837,7 @@ export function requestsView(ctx) {
   if (!sec) return requesterPage(ctx, all.filter(r => r.uid === ctx.s.myId));
   return `${pageHeader({ title: "Department requests", actions: btn("New request", "request.new", { kind: "primary", ic: "plus" }) })}
   ${dataTable({ id: "requests", rows: all, tstate: ctx.ui.tables.requests, caption: "Requests", empty: "No requests yet.",
+    rowAttrs: r => `class="clickable" data-action="request.open" data-key="${esc(r.key)}" tabindex="0"`,
     columns: [
       { key: "submittedAt", label: "Submitted", render: r => fmtDate(r.submittedAt), width: "120px" },
       { key: "by", label: "From", value: r => ctx.name(r.uid), render: r => esc(ctx.name(r.uid)) },
@@ -853,24 +847,34 @@ export function requestsView(ctx) {
     ] })}`;
 }
 /** The requester's single page: figures for their own requests, the request form, and the history. */
+const REQ_GROUPS = {
+  Open: x => !["Withdrawn", "Rejected", "Closed"].includes(x.s),
+  Approved: x => APPROVED.includes(x.res),
+  Rejected: x => x.s === "Rejected",
+  Closed: x => x.s === "Closed",
+  Withdrawn: x => x.s === "Withdrawn",
+};
+const reqGroup = (ctx, r) => ({ r, s: requestState(ctx, r)[0], res: r.item ? itemResult(ctx, r.item) : "" });
+/** The requester's figures. One click opens My requests showing only that group. */
+function requesterTiles(ctx, mine, home = false) {
+  const st = mine.map(r => reqGroup(ctx, r));
+  const on = home ? "" : ctx.ui.reqFilter || "";
+  const ics = { Open: ["items", ""], Approved: ["check", "ok"], Rejected: ["close", "bad"], Closed: ["archive", ""], Withdrawn: ["back", ""] };
+  return `<section class="kpi-strip five" aria-label="My requests in numbers">${Object.keys(REQ_GROUPS).map(g => tile(g, st.filter(REQ_GROUPS[g]).length, ics[g][0], `${ics[g][1]}${on === g ? " on" : ""}`, `data-action="req.filter" data-group="${g}" aria-pressed="${on === g}"`)).join("")}</section>`;
+}
 function requesterPage(ctx, mine) {
   const canSubmit = !!ctx.s.myId && ctx.role !== "Viewer";
-  const st = mine.map(r => ({ r, s: requestState(ctx, r)[0], res: r.item ? itemResult(ctx, r.item) : "" }));
-  const n = f => st.filter(f).length;
+  const grp = ctx.ui.reqFilter && REQ_GROUPS[ctx.ui.reqFilter];
+  const shown = grp ? mine.filter(r => grp(reqGroup(ctx, r))) : mine;
   const draft = ctx.ui.reqForm || {};
   const editing = draft.rid ? mine.find(r => r.rid === draft.rid) : null;
-  return `${pageHeader({ title: "My requests", back: ctx.role !== "Requester" })}
-  <section class="kpi-strip five" aria-label="My requests in numbers">
-    ${tile("Open", n(x => !["Withdrawn", "Rejected", "Closed"].includes(x.s)), "items")}
-    ${tile("Approved", n(x => APPROVED.includes(x.res)), "check", "ok")}
-    ${tile("Rejected", n(x => x.s === "Rejected"), "close", "bad")}
-    ${tile("Closed", n(x => x.s === "Closed"), "archive")}
-    ${tile("Withdrawn", n(x => x.s === "Withdrawn"), "back")}
-  </section>
+  return `${pageHeader({ title: "My requests" })}
+  ${requesterTiles(ctx, mine)}
   ${canSubmit ? `<section class="card" id="request-card"><div class="card-h"><h2>${editing ? "Edit and resend the request" : "New request"}</h2>${editing ? btn("Cancel edit", "request.cancel", { kind: "ghost" }) : ""}</div>${requestForm(ctx, editing, { errors: draft.errors || {}, values: draft.values || null, inline: true })}</section>`
-    : msg("info", "To submit requests you need Contributor access. Ask a committee secretary to share WPC with you.")}
-  <section class="card"><div class="card-h"><h2>Request history</h2><span class="pill">${mine.length}</span></div>
-  ${dataTable({ id: "requests", rows: mine, tstate: ctx.ui.tables.requests, caption: "Request history", empty: "You have not submitted any requests.",
+    : ""}
+  <section class="card" id="request-history"><div class="card-h"><h2>${grp ? `${esc(ctx.ui.reqFilter)} requests` : "Request history"}</h2><span class="card-h-r">${grp ? btn("Show all", "req.filter", { kind: "ghost", data: { group: "" } }) : ""}<span class="pill">${shown.length}</span></span></div>
+  ${dataTable({ id: "requests", rows: shown, tstate: ctx.ui.tables.requests, caption: "Request history", empty: grp ? "No requests in this group." : "You have not submitted any requests.",
+    rowAttrs: r => `class="clickable" data-action="request.open" data-key="${esc(r.key)}" tabindex="0"`,
     columns: [
       { key: "submittedAt", label: "Submitted", render: r => fmtDate(r.submittedAt), width: "120px" },
       { key: "title", label: "Request", render: r => `<b>${esc(r.title)}</b><div class="hint">${esc(r.category)} · ${esc(r.sub || "")} · ${esc(r.dept)}</div>${factsLine(r)}${reqDocs(r)}` },
@@ -883,7 +887,7 @@ function requesterPage(ctx, mine) {
 export function requestForm(ctx, r = null, { errors = {}, values = null, inline = false } = {}) {
   const v = values || r || { category: "Manpower requirement", sub: "New position (budgeted)", dept: "Operations", owner: "", title: "", request: "", budgeted: "" };
   const subs = CATEGORIES[v.category] || CATEGORIES.Other;
-  const files = ctx.s.assets ? `<div class="field wide"><label for="req-files">Supporting documents</label>${(r?.attachments || []).length ? reqDocs(r) : ""}<input type="file" id="req-files" name="files" multiple accept=".pdf,image/*,.txt,.csv,.md,application/pdf">${window.__WPC_DEMO ? `<div class="note-demo">Demo: attached files stay in this browser tab only.</div>` : ""}</div>` : "";
+  const files = ctx.s.assets ? `<div class="field wide"><label for="req-files">Supporting documents</label>${(r?.attachments || []).length ? reqDocs(r) : ""}<input type="file" id="req-files" name="files" multiple accept=".pdf,image/*,.txt,.csv,.md,application/pdf"></div>` : "";
   return `${inline ? "" : panelHead(r ? "Edit and resend request" : "New request to the committee", "")}
   <div class="${inline ? "" : "panel-body"}"><form class="form" data-form="request.submit" data-rid="${esc(r?.rid || "")}" ${inline ? 'data-inline="1" data-keep' : ""} novalidate>
     ${field({ id: "title", label: "Request title", value: v.title, required: true, wide: true, error: errors.title, attrs: inline ? 'maxlength="150"' : 'maxlength="150" autofocus' })}
@@ -896,4 +900,29 @@ export function requestForm(ctx, r = null, { errors = {}, values = null, inline 
     ${files}
     <div class="form-actions wide">${inline ? "" : btn("Cancel", "layer.close")}${btn(r ? "Resend request" : "Submit request", null, { kind: "primary", type: "submit" })}</div>
   </form></div>`;
+}
+
+/** One request in full, opened with one click from any request list. */
+export function requestPanel(ctx, r) {
+  const sec = ctx.role === "Secretary";
+  const [label, tone] = sec ? [r.status, reqTone(r.status)] : requestState(ctx, r);
+  const lo = r.item ? latestOutcome(r.item, ctx.d) : null;
+  const f = (l, v) => `<div><dt>${l}</dt><dd>${v || "—"}</dd></div>`;
+  const docs = r.attachments || [];
+  const acts = sec ? (r.status === "New" ? btn("Accept", "request.accept", { kind: "primary", data: { key: r.key } }) + btn("Return", "request.return", { data: { key: r.key } }) : "")
+    : r.status === "New" ? btn("Withdraw", "request.withdraw", { data: { rid: r.rid } }) : r.status === "Returned" ? btn("Edit and resend", "request.edit", { kind: "primary", data: { rid: r.rid } }) : "";
+  return `${panelHead(r.title, `${esc(r.category)} · ${esc(r.sub || "")}`)}
+  <div class="panel-body">
+    <div class="obj-status">${badge(label, tone)}${r.item ? ` <button type="button" class="ref link" data-action="item.open" data-id="${esc(r.item.id)}">${esc(r.item.ref)}</button>` : ""}<span class="spacer"></span>${acts}</div>
+    <dl class="facts">
+      ${f("From", esc(ctx.name(r.uid)))}${f("Submitted", fmtDate(r.submittedAt))}
+      ${f("Requesting department", esc(r.dept))}${f("Responsible", esc(r.owner))}
+      ${f("Positions requested", r.hcRequested != null && r.hcRequested !== "" ? esc(r.hcRequested) : "")}${f("Grade", esc(r.grade))}
+      ${f("Budget", esc(r.budgeted))}${f("Effective date", r.effectiveDate ? fmtDate(r.effectiveDate) : "")}
+      <div class="wide"><dt>Request and justification</dt><dd class="pre">${esc(r.request || "—")}</dd></div>
+      ${r.status === "Returned" && r.intake?.reason ? `<div class="wide"><dt>Returned for clarification</dt><dd class="pre">${esc(r.intake.reason)}</dd></div>` : ""}
+      ${lo ? `<div class="wide"><dt>Committee decision</dt><dd>${badge(lo.mn.outcome, outcomeTone(lo.mn.outcome))} ${fmtDate(lo.m.date)}<p class="pre">${esc(lo.mn.decision || "")}</p></dd></div>` : ""}
+    </dl>
+    <section class="sec"><h3>Supporting documents (${docs.length})</h3>${docs.length ? `<ul class="docs">${docs.map(a => `<li>${icon("items")}<a href="${esc(fileUrl(a.id))}" target="_blank" rel="noopener">${esc(a.name)}</a></li>`).join("")}</ul>` : `<p class="empty">None attached.</p>`}</section>
+  </div>`;
 }

@@ -8,6 +8,7 @@ import { esc, icon, toast, openPanel, closePanel, panelOpen, confirmDialog, read
 import * as V from "./views.js";
 import * as R from "./reports.js";
 import { presentHTML, buildPdf, buildMinutesPdf, buildReportPdf } from "./present.js";
+import { slideKind, requestDocs, pageCount, drawPdfPage } from "./slides.js";
 
 /* ---------- UI state (per viewer, not shared) ---------- */
 const TABLE = (sort, dir = "asc") => ({ sort, dir, page: 1, size: 25 });
@@ -28,7 +29,7 @@ const ROLE_NAV = {
   Secretary: ["dashboard", "requests", "items", "meetings", "overview", "actions", "review", "reports", "records"],
   Chairman: ["dashboard", "items", "review", "reports", "records"],
   Member: ["dashboard", "items", "review", "reports", "records"],
-  Requester: ["requests"],
+  Requester: ["dashboard", "requests"],
   Viewer: ["dashboard", "items", "reports", "records"],
 };
 const navFor = role => (ROLE_NAV[role] || ROLE_NAV.Viewer).map(k => [k, k === "requests" && role === "Requester" ? "My requests" : LINKS[k][0], LINKS[k][1]]);
@@ -68,7 +69,7 @@ function render() {
   // Resolve committee names early so forms opened later (e.g. the Chairman picker) show names, not placeholders.
   { const r = state.data.roster || {}; [r.chairman, ...(r.members || [])].forEach(u => u && name(u)); }
   const c = ctx();
-  if (state.session.ready && c.role === "Requester" && ui.route !== "requests") ui.route = "requests";
+  if (state.session.ready && c.role === "Requester" && !["dashboard", "requests"].includes(ui.route)) ui.route = "dashboard";
   renderShell(c);
   const main = document.getElementById("main");
   const y = window.scrollY;
@@ -115,6 +116,7 @@ function renderShell(c) {
 /* ---------- routing ---------- */
 function route() {
   const h = (location.hash || "#dashboard").slice(1);
+  if (h !== "requests") ui.reqFilter = "";
   ui.route = h in ROUTES ? h : "dashboard";
   if (h !== "requests") ui.reqForm = null;
   if (ui.route !== "meetings") ui.meetingId = null;
@@ -182,8 +184,16 @@ const COMMANDS = {
   "member.add": async el => { const m = state.data.meetings[el.dataset.id]; const u = el.dataset.user; if (m.members.includes(u)) return; if (await run(() => saveDoc("meetings", m.id, { members: [...m.members, u] }, { force: true }), "Member added")) audit("meeting", m.id, "Added signer", name(u), m.ref); },
 
   /* signatures */
-  "sig.sign": async el => { const m = state.data.meetings[el.dataset.id]; if (await confirmDialog({ title: `Sign minutes v${m.version}?`, body: `<p>You confirm that version ${m.version} of the minutes of <b>${esc(m.title)}</b> is accurate. Your name and the time are recorded.</p>`, confirm: `Sign v${m.version}` })) await run(() => writeSignature(m, "signed", "member"), `You signed v${m.version}`); },
-  "sig.approve": async el => { const m = state.data.meetings[el.dataset.id]; if (await confirmDialog({ title: `Approve minutes v${m.version}?`, body: "<p>As Chairman you give final approval. The secretaries can then archive the minutes.</p>", confirm: "Approve" })) await run(() => writeSignature(m, "approved", "chairman"), "Minutes approved"); },
+  "sig.sign": async el => {
+    const m = state.data.meetings[el.dataset.id]; const ds = V.safeUrl(m.signLink);
+    if (ds) window.open(ds, "_blank", "noopener");
+    if (await confirmDialog({ title: ds ? `Finished signing v${m.version} in DocuSign?` : `Sign minutes v${m.version}?`, body: `<p>${ds ? "Confirm once DocuSign shows the envelope as signed. WPC records your signature against this version." : `You confirm that version ${m.version} of the minutes of <b>${esc(m.title)}</b> is accurate.`}</p>`, confirm: `Sign v${m.version}` })) await run(() => writeSignature(m, "signed", "member", ds ? "DocuSign" : ""), `You signed v${m.version}`);
+  },
+  "sig.approve": async el => {
+    const m = state.data.meetings[el.dataset.id]; const ds = V.safeUrl(m.signLink);
+    if (ds) window.open(ds, "_blank", "noopener");
+    if (await confirmDialog({ title: ds ? "Finished approving in DocuSign?" : `Approve minutes v${m.version}?`, body: "<p>As Chairman you give final approval. The secretaries can then archive the minutes.</p>", confirm: "Approve" })) await run(() => writeSignature(m, "approved", "chairman", ds ? "DocuSign" : ""), "Minutes approved");
+  },
   "sig.correct": el => { const m = state.data.meetings[el.dataset.id]; openPanel(`${panelHead("Request a correction", `${esc(m.title)} · v${m.version}`)}<div class="panel-body"><form class="form" data-form="sig.correct" data-id="${esc(m.id)}" novalidate><div class="field wide"><label for="corr">What should change?<span class="req">*</span></label><textarea id="corr" name="corr" rows="5" required placeholder="Name the item reference and the wording to change"></textarea></div><div class="form-actions wide">${btn("Cancel", "layer.close")}${btn("Send correction request", null, { kind: "primary", type: "submit" })}</div></form></div>`, "Request a correction"); },
 
   /* actions */
@@ -208,26 +218,32 @@ const COMMANDS = {
   },
 
   /* department requests */
+  "request.open": el => { const r = V.allRequests(ctx()).find(x => x.key === el.dataset.key); if (r) openPanel(V.requestPanel(ctx(), r), r.title); },
+  "req.filter": el => { const g = el.dataset.group || ""; ui.reqFilter = ui.route === "requests" && ui.reqFilter === g ? "" : g; ui.tables.requests.page = 1; if (ui.route !== "requests") go("requests"); else render(); if (g) setTimeout(() => document.getElementById("request-history")?.scrollIntoView({ block: "start", behavior: "smooth" }), 60); },
+  "nav.request": () => { if (ctx().role === "Secretary") return openPanel(V.requestForm(ctx()), "New request"); ui.reqForm = null; go("requests"); setTimeout(() => { document.getElementById("request-card")?.scrollIntoView({ block: "start" }); document.getElementById("title")?.focus({ preventScroll: true }); }, 60); },
+  "report.oneclick": async () => { const c = ctx(); const p = R.quickPeriod("year", D.isoToday()); const r = R.reportData(c, p.from, p.to); await savePdf(() => buildReportPdf({ r, name, secretary: c.role === "Secretary" }), `wpc-report-${r.from}-to-${r.to}.pdf`); },
   "request.new": () => openPanel(V.requestForm(ctx()), "New request"),
   "request.edit": el => {
     const r = V.allRequests(ctx()).find(x => x.uid === state.session.myId && x.rid === el.dataset.rid); if (!r) return;
+    closePanel(); if (ui.route !== "requests") { ui.reqForm = { rid: r.rid }; go("requests"); return setTimeout(() => document.getElementById("request-card")?.scrollIntoView({ block: "start" }), 60); }
     if (ctx().role === "Secretary") return openPanel(V.requestForm(ctx(), r), "Edit request");
     ui.reqForm = { rid: r.rid }; render(); document.getElementById("request-card")?.scrollIntoView({ block: "start" });
   },
   "request.cancel": () => { ui.reqForm = null; document.activeElement?.blur?.(); render(); },
   "request.withdraw": async el => {
+    closePanel();
     if (!(await confirmDialog({ title: "Withdraw this request?", body: "<p>The secretaries will no longer see it as new.</p>", confirm: "Withdraw", tone: "danger" }))) return;
     await run(() => writeRequest(el.dataset.rid, { status: "withdrawn" }), "Request withdrawn");
   },
   "request.accept": el => {
-    if (!requireSecretary()) return;
+    if (!requireSecretary()) return; closePanel();
     const r = V.allRequests(ctx()).find(x => x.key === el.dataset.key); if (!r) return;
     const values = { title: r.title, category: r.category, sub: r.sub, dept: r.dept, owner: r.owner, request: r.request, hcRequested: r.hcRequested ?? "", grade: r.grade || "", budgeted: r.budgeted || "", annualCost: r.annualCost ?? "", effectiveDate: r.effectiveDate || "" };
     const dupes = D.findDuplicates({ ...values, id: "" }, Object.values(state.data.items));
     openPanel(V.itemForm(ctx(), null, { values, dupes, requestKey: r.key }), "Accept request");
   },
   "request.return": async el => {
-    if (!requireSecretary()) return;
+    if (!requireSecretary()) return; closePanel();
     const r = V.allRequests(ctx()).find(x => x.key === el.dataset.key); if (!r) return;
     let reason = ""; const host = document.getElementById("dialog");
     const capture = () => { reason = host.querySelector("#return-reason")?.value.trim() || reason; };
@@ -337,7 +353,7 @@ async function transition(m, to) {
     openPanel(`${panelHead("This step cannot be completed yet")}<div class="panel-body">${msg("error", `<ul>${problems.map(p => `<li>${esc(p)}</li>`).join("")}</ul>`)}${btn("Close", "layer.close")}</div>`, "Validation");
     return;
   }
-  const labels = { agenda_issued: ["Issue the agenda?", "The agenda becomes read-only until you revise it.", "Issue agenda"], in_session: ["Start the meeting?", "Live minute-taking opens for all secretaries.", "Start meeting"], drafting: m.status === "circulated" ? ["Revise the minutes?", `Version ${m.version} is withdrawn from signature. You will circulate version ${m.version + 1} and every member signs again.`, "Revise minutes"] : ["End the meeting?", "The meeting is recorded as held. You can keep editing the minutes before circulating.", "End meeting"], circulated: [`Circulate minutes v${m.version + 1}?`, "The minutes are frozen as this version. Members see a signature request when they open WPC. No email is sent.", "Circulate"], archived: ["Archive the approved minutes?", "The meeting record is locked. Agenda items keep their own status.", "Archive"], preparation: ["Revise the agenda?", "The agenda opens for changes again.", "Revise agenda"] };
+  const labels = { agenda_issued: ["Issue the agenda?", "The agenda becomes read-only until you revise it.", "Issue agenda"], in_session: ["Start the meeting?", "Live minute-taking opens for all secretaries.", "Start meeting"], drafting: m.status === "circulated" ? ["Revise the minutes?", `Version ${m.version} is withdrawn from signature. You will circulate version ${m.version + 1} and every member signs again.`, "Revise minutes"] : ["End the meeting?", "The meeting is recorded as held. You can keep editing the minutes before circulating.", "End meeting"], circulated: [`Circulate minutes v${m.version + 1}?`, "The minutes are frozen as this version. Next, an email to members with the minutes and decision outcomes opens for you to send.", "Circulate and email members"], archived: ["Archive the approved minutes?", "The meeting record is locked. Agenda items keep their own status.", "Archive"], preparation: ["Revise the agenda?", "The agenda opens for changes again.", "Revise agenda"] };
   const [title, body, confirm] = labels[to];
   if (!(await confirmDialog({ title, body: `<p>${esc(body)}</p>`, confirm }))) return;
   const patch = { status: to };
@@ -350,6 +366,7 @@ async function transition(m, to) {
   if (to === "archived") patch.archivedAt = at;
   if (await run(() => saveDoc("meetings", m.id, patch, { baseRev: m.rev || 0 }), `${m.title}: ${D.MEETING_STATES[to].label}`)) {
     audit("meeting", m.id, `Status: ${D.MEETING_STATES[m.status].label} → ${D.MEETING_STATES[to].label}`, to === "circulated" ? `v${patch.version}` : "", m.ref);
+    if (to === "circulated") setTimeout(() => openEmail(state.data.meetings[m.id], "minutes"), 300);
   }
   void c;
 }
@@ -410,7 +427,7 @@ const FORMS = {
       const ref = await nextRef("meeting"); const id = newId();
       const agenda = v.bring ? Object.values(state.data.items).filter(i => D.isItemOpen(i) && !i.archived).map(i => i.id) : [];
       const members = v.roster ? [...(state.data.roster.members || [])] : [];
-      await saveDoc("meetings", id, { id, ref, title: v.title, date: v.date, time: v.time || "", location: v.location || "", attendanceLink: V.safeUrl(v.attendanceLink), attendance: {}, chairman: v.chairman || null, status: "preparation", version: 0, agenda, members, versions: [], createdAt: new Date().toISOString(), createdBy: state.session.myId }, { create: true });
+      await saveDoc("meetings", id, { id, ref, title: v.title, date: v.date, time: v.time || "", location: v.location || "", attendanceLink: V.safeUrl(v.attendanceLink), signLink: V.safeUrl(v.signLink), attendance: {}, chairman: v.chairman || null, status: "preparation", version: 0, agenda, members, versions: [], createdAt: new Date().toISOString(), createdBy: state.session.myId }, { create: true });
       audit("meeting", id, "Created", `${agenda.length} items brought forward`, ref);
       closePanel(); ui.meetingId = id; ui.meetingTab = "agenda"; go("meetings"); toast(`${ref} created`, "ok");
     });
@@ -419,7 +436,7 @@ const FORMS = {
     const m = state.data.meetings[form.dataset.id];
     const errors = D.validateMeeting(v);
     if (Object.keys(errors).length) return openPanel(V.meetingForm(ctx(), m, { errors, values: v }), "Edit meeting");
-    if (await run(() => saveDoc("meetings", m.id, { title: v.title, date: v.date, time: v.time || "", location: v.location || "", attendanceLink: V.safeUrl(v.attendanceLink), chairman: v.chairman || null }, { baseRev: +form.dataset.rev }), "Meeting saved")) { audit("meeting", m.id, "Edited details", "", m.ref); closePanel(); }
+    if (await run(() => saveDoc("meetings", m.id, { title: v.title, date: v.date, time: v.time || "", location: v.location || "", attendanceLink: V.safeUrl(v.attendanceLink), signLink: V.safeUrl(v.signLink), chairman: v.chairman || null }, { baseRev: +form.dataset.rev }), "Meeting saved")) { audit("meeting", m.id, "Edited details", "", m.ref); closePanel(); }
   },
   "action.create": async (form, v) => {
     const errBox = form.querySelector("[data-err]");
@@ -524,6 +541,7 @@ document.addEventListener("click", e => {
   const nav = e.target.closest("#nav a, #tabbar a");
   if (nav && nav.getAttribute("href") === (location.hash || "#dashboard")) { e.preventDefault(); route(); return; }
   if (!el || el.disabled) return;
+  if (e.target.closest("a[href]:not([data-action])") && el.matches("tr")) return; // a document link inside a clickable row opens only the link
   const cmd = COMMANDS[el.dataset.action];
   if (!cmd) return;
   if (el.tagName === "SELECT" || el.tagName === "INPUT") return; // handled by change/input
@@ -610,6 +628,8 @@ window.addEventListener("hashchange", route);
 
 /* ---------- boot ---------- */
 onChange(render);
+/* Every portal opens on Home, whatever page was last left open. */
+if (location.hash && location.hash !== "#dashboard") history.replaceState(null, "", location.pathname + location.search + "#dashboard");
 route();
 connect().catch(err => { console.error(err); state.session.ready = true; state.error = "nodb"; render(); });
 
@@ -632,12 +652,15 @@ Object.assign(COMMANDS, {
   },
   "present.open": el => {
     const m = state.data.meetings[el.dataset.id];
-    ui.present = { meetingId: m.id, i: -1 }; renderPresent();   // -1 is the cover with the agenda
+    const i = el.dataset.i != null ? Number(el.dataset.i) : -1;
+    ui.present = { meetingId: m.id, i, d: -1, p: 1 }; renderPresent();   // -1 is the cover with the agenda
   },
-  "present.go": el => { if (ui.present) { ui.present.i = Number(el.dataset.i); renderPresent(); } },
+  "present.go": el => { if (ui.present) { Object.assign(ui.present, { i: Number(el.dataset.i), d: -1, p: 1 }); renderPresent(); } },
+  "present.attach": el => { const m = state.data.meetings[el.dataset.id]; ui.present = { meetingId: m.id, i: m.agenda.indexOf(el.dataset.item), d: Number(el.dataset.d), p: 1 }; renderPresent(); },
+  "present.doc": el => { if (ui.present) { Object.assign(ui.present, { d: Number(el.dataset.d), p: 1 }); renderPresent(); } },
   "minutes.view": el => { ui.doc = el.dataset.id; renderDoc(); },
   "doc.close": () => { ui.doc = null; document.getElementById("docview")?.remove(); if (!ui.present) document.body.classList.remove("presenting"); },
-  "present.close": () => { ui.present = null; document.getElementById("present")?.remove(); if (!ui.doc) document.body.classList.remove("presenting"); },
+  "present.close": () => { ui.present = null; const pr = document.getElementById("present"); if (pr) pr.remove(); if (!ui.doc) document.body.classList.remove("presenting"); },
   "present.step": el => stepPresent(Number(el.dataset.dir)),
   "pdf.pack": async el => {
     const m = state.data.meetings[el.dataset.id];
@@ -648,6 +671,7 @@ Object.assign(COMMANDS, {
     await savePdf(() => buildPdf({ ctx: ctx(), items: [it] }), `${it.ref}-request.pdf`, () => audit("item", it.id, "Downloaded request sheet (PDF)", "", it.ref));
   },
   "email.members": async el => openEmail(state.data.meetings[el.dataset.id]),
+  "email.minutes": async el => openEmail(state.data.meetings[el.dataset.id], "minutes"),
   "email.copy": async el => {
     const f = document.querySelector('.panel form[data-form="email.noop"]');
     const text = el.dataset.part === "to" ? f.to.value : `Subject: ${f.subject.value}\n\n${f.body.value}`;
@@ -667,27 +691,72 @@ Object.assign(COMMANDS, {
     const chairSig = m.chairman ? [name(m.chairman), "Chairman", ch ? (ch.status === "approved" ? "Approved" : "Correction requested") : "Pending", when(ch)] : null;
     await savePdf(() => buildMinutesPdf({ m, snap, draft, name, sigRows, chairSig }), `${m.ref}-minutes-${draft ? "draft" : `v${m.version}`}.pdf`, () => audit("meeting", m.id, "Downloaded minutes (PDF)", draft ? "draft" : `v${m.version}`, m.ref));
   },
-  "report.pdf": async () => { const c = ctx(); const r = R.reportData(c, ui.report.from, ui.report.to); await savePdf(() => buildReportPdf({ r, name }), `wpc-report-${r.from}-to-${r.to}.pdf`); },
+  "report.pdf": async () => { const c = ctx(); const r = R.reportData(c, ui.report.from, ui.report.to); await savePdf(() => buildReportPdf({ r, name, secretary: c.role === "Secretary" }), `wpc-report-${r.from}-to-${r.to}.pdf`); },
   "report.word": async () => { const f = R.reportWord(ctx()); await saveFile(f.filename, f.data); },
   "report.csv": async el => { const f = R.reportCsv(ctx(), el.dataset.kind); await saveFile(f.filename, f.data); },
 });
 FORMS["email.noop"] = async () => {};
 FORMS["report.period"] = async () => {};
 
+/** Next / previous: cover, then each item followed by its attachments, page by page. */
 function stepPresent(dir) {
-  if (!ui.present) return;
-  const m = state.data.meetings[ui.present.meetingId]; const n = agendaOf(m).length;
-  ui.present.i = Math.max(-1, Math.min(n - 1, ui.present.i + dir)); renderPresent();
+  const P = ui.present; if (!P) return;
+  const agenda = agendaOf(state.data.meetings[P.meetingId]);
+  const docsOf = i => requestDocs(agenda[i]);
+  if (dir > 0) {
+    if (P.i < 0) Object.assign(P, { i: 0, d: -1, p: 1 });
+    else {
+      const docs = docsOf(P.i);
+      if (P.d < 0 && docs.length) Object.assign(P, { d: 0, p: 1 });
+      else if (P.d >= 0 && slideKind(docs[P.d]) === "pdf" && P.p < pageCount(docs[P.d])) P.p++;
+      else if (P.d >= 0 && P.d < docs.length - 1) Object.assign(P, { d: P.d + 1, p: 1 });
+      else if (P.i < agenda.length - 1) Object.assign(P, { i: P.i + 1, d: -1, p: 1 });
+      else return;
+    }
+  } else {
+    if (P.i < 0) return;
+    if (P.d >= 0 && P.p > 1) P.p--;
+    else if (P.d > 0) { const prev = docsOf(P.i)[P.d - 1]; Object.assign(P, { d: P.d - 1, p: Math.max(1, pageCount(prev)) }); }
+    else if (P.d === 0) Object.assign(P, { d: -1, p: 1 });
+    else if (P.i > 0) { const docs = docsOf(P.i - 1); const last = docs[docs.length - 1]; Object.assign(P, { i: P.i - 1, d: docs.length - 1, p: last ? Math.max(1, pageCount(last)) : 1 }); }
+    else Object.assign(P, { i: -1, d: -1, p: 1 });
+  }
+  renderPresent();
+}
+function atEnd(P, agenda) {
+  if (P.i < agenda.length - 1 || P.i < 0) return false;
+  const docs = requestDocs(agenda[P.i]);
+  if (!docs.length) return true;
+  if (P.d < docs.length - 1) return false;
+  const a = docs[P.d];
+  return slideKind(a) !== "pdf" || (pageCount(a) > 0 && P.p >= pageCount(a));
 }
 function renderPresent() {
   const m = ui.present && state.data.meetings[ui.present.meetingId];
   if (!m) return COMMANDS["present.close"]();
   let host = document.getElementById("present");
   if (!host) { host = document.createElement("div"); host.id = "present"; document.body.appendChild(host); }
-  ui.present.i = Math.min(ui.present.i, agendaOf(m).length - 1);
-  host.innerHTML = presentHTML(ctx(), m, ui.present.i);
+  const agenda = agendaOf(m), P = ui.present;
+  P.i = Math.min(P.i, agenda.length - 1);
+  const docs = P.i >= 0 ? requestDocs(agenda[P.i]) : [];
+  if (P.d >= docs.length) P.d = -1;
+  const same = host.dataset.slide === `${P.i}|${P.d}|${P.p}`;
+  if (same && host.querySelector(".pr-stage[data-state=ready]")) return;  // live data refresh: keep the drawn page
+  host.dataset.slide = `${P.i}|${P.d}|${P.p}`;
+  host.innerHTML = presentHTML(ctx(), m, P.i, P.d, P.p);
   document.body.classList.add("presenting");
+  const next = host.querySelector("#pr-next"); if (next) next.disabled = atEnd(P, agenda);
   host.querySelector(".pr-slide")?.focus({ preventScroll: true });
+  const stage = host.querySelector("#pr-stage");
+  if (stage && P.d >= 0 && slideKind(docs[P.d]) === "pdf") {
+    const want = `${P.i}|${P.d}|${P.p}`;
+    drawPdfPage(stage, docs[P.d], P.p, n => {
+      if (host.dataset.slide !== want) return;
+      if (P.p > n) P.p = n;
+      const lbl = host.querySelector("#pr-page"); if (lbl) lbl.textContent = `${Math.min(P.p, n)} / ${n}`;
+      if (next) next.disabled = atEnd(P, agenda);
+    });
+  } else if (stage) stage.dataset.state = "ready";
 }
 function renderDoc() {
   const m = ui.doc && state.data.meetings[ui.doc];
@@ -711,16 +780,31 @@ async function savePdf(build, filename, after) {
   try { blob = await build(); } catch (e) { return toast(`PDF could not be made: ${e.message || "library not loaded"}. Check your connection and try again.`, "error"); }
   if (await saveFile(filename, blob)) after?.();
 }
-async function openEmail(m) {
-  if (!requireSecretary()) return;
+async function openEmail(m, kind = "agenda") {
+  if (!requireSecretary() || !m) return;
   const people = [...new Set([m.chairman, state.data.roster.chairman, ...(state.data.roster.members || []), ...m.members].filter(Boolean))];
   let emails = {};
   try { const ps = await state.session.user.profiles(people); for (const u of people) if (ps[u]?.email) emails[u] = ps[u].email; } catch (_) {}
   const missing = people.filter(u => !emails[u]).map(u => name(u));
   const items = agendaOf(m);
   const fx = it => [it.hcRequested ? `${it.hcRequested} position(s)` : "", it.budgeted || ""].filter(Boolean).join(", ");
-  const subject = `WPC ${m.ref}: items for the meeting on ${m.date ? new Date(m.date + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : ""}`;
-  const body = `Dear Committee Members,
+  const longD = m.date ? new Date(m.date + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : "";
+  const mins = kind === "minutes";
+  const snap = m.snapshot || D.buildSnapshot({ ...m, version: m.version || 0 }, { items: state.data.items, minutes: state.data.minutes, actions: state.data.actions }, new Date().toISOString());
+  const ds = V.safeUrl(m.signLink);
+  const subject = mins ? `WPC ${m.ref}: minutes v${m.version} and decisions for your signature` : `WPC ${m.ref}: items for the meeting on ${longD}`;
+  const body = mins ? `Dear Committee Members,
+
+Please find the minutes of the Workforce Planning Committee meeting held on ${longD} (version ${m.version}) and the decision outcomes below.
+
+${snap.items.map((x, i) => `${i + 1}. ${x.ref} – ${x.title}
+   Outcome: ${x.outcome || "Not recorded"}${x.hcApproved != null && x.hcApproved !== "" ? ` (${x.hcApproved} position(s) approved)` : ""}${x.decision ? `\n   Decision: ${x.decision}` : ""}`).join("\n\n")}
+
+If you have no comments, please sign the minutes${ds ? ` in DocuSign: ${ds}` : " in WPC (Review and signatures)"}.
+If you have comments, reply to this email or use Request correction in WPC before signing.
+
+Regards,
+${state.session.me?.name || "WPC Secretary"}` : `Dear Committee Members,
 
 The following ${items.length} item${items.length === 1 ? " has" : "s have"} been accepted for the Workforce Planning Committee meeting:
 
@@ -736,27 +820,29 @@ ${state.session.me?.name || "WPC Secretary"}`;
   const to = Object.values(emails).join("; ");
   const owa = (t, sub, b) => `https://outlook.office.com/mail/deeplink/compose?to=${encodeURIComponent(t.split(/[;,\s]+/).filter(Boolean).join(";"))}&subject=${encodeURIComponent(sub)}&body=${encodeURIComponent(b)}`;
   const mailto = `mailto:${encodeURIComponent(Object.values(emails).join(","))}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-  openPanel(`${panelHead("Email committee members", `${esc(m.ref)} · ${items.length} accepted items`)}
+  openPanel(`${panelHead(mins ? "Email minutes and decisions" : "Email committee members", mins ? `${esc(m.ref)} · minutes v${m.version}` : `${esc(m.ref)} · ${items.length} accepted items`)}
   <div class="panel-body">
-    ${msg("info", "<b>Open in Outlook</b> opens a new Outlook email with everything below filled in: check it and press Send there. WPC never sends email on its own.")}
     ${missing.length ? msg("warn", `No email address available for: ${esc(missing.join(", "))}. Add them in Outlook.`) : ""}
     <form class="form" data-form="email.noop" data-id="${esc(m.id)}" novalidate>
       <div class="field wide"><label for="em-to">To</label><textarea id="em-to" name="to" rows="2">${esc(to)}</textarea></div>
       <div class="field wide"><label for="em-subject">Subject</label><input id="em-subject" name="subject" value="${esc(subject)}"></div>
       <div class="field wide"><label for="em-body">Message</label><textarea id="em-body" name="body" rows="14">${esc(body)}</textarea></div>
       <div class="form-actions wide">
+        ${mins && state.session.downloads ? btn("Minutes (PDF) to attach", "minutes.pdf", { ic: "download", data: { id: m.id } }) : ""}
         ${btn("Copy addresses", "email.copy", { data: { part: "to" } })}
         ${btn("Copy email", "email.copy", { data: { part: "body" } })}
         <a class="btn" id="em-open" href="${esc(mailto)}" target="_blank" rel="noopener">${icon("mail")}Email app</a>
         <a class="btn primary" id="em-outlook" href="${esc(owa(to, subject, body))}" target="_blank" rel="noopener">${icon("mail")}Open in Outlook</a>
       </div>
-      <p class="hint wide">Open in Outlook uses Outlook on the web with your company sign-in. Email app opens the mail app on this device. If neither opens, use Copy email and paste it into Outlook.</p>
     </form>
-  </div>`, "Email committee members");
+  </div>`, mins ? "Email minutes and decisions" : "Email committee members");
   const f = document.querySelector('.panel form[data-form="email.noop"]');
   const sync = () => { document.getElementById("em-outlook").href = owa(f.to.value, f.subject.value, f.body.value); document.getElementById("em-open").href = `mailto:${encodeURIComponent(f.to.value.split(/[;,\s]+/).filter(Boolean).join(","))}?subject=${encodeURIComponent(f.subject.value)}&body=${encodeURIComponent(f.body.value)}`; };
   f.addEventListener("input", sync);
 }
+
+/* a resized screen redraws the current slide at the new size */
+let resizeTimer; window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { const h = document.getElementById("present"); if (ui.present && h) { h.dataset.slide = ""; renderPresent(); } }, 200); });
 
 /* notifications menu closes when the click lands outside it */
 document.addEventListener("click", e => { const m = document.getElementById("bell-menu"); if (m && !m.hidden && !e.target.closest("#bell")) { m.hidden = true; document.querySelector(".bell-btn")?.setAttribute("aria-expanded", "false"); } });

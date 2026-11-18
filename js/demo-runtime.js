@@ -6,7 +6,7 @@
   const isDemo = /github\.io$/.test(location.hostname) || /[?&]demo\b/.test(location.search);
   if (!isDemo || window.claude) return;
 
-  const KEY = "wpc-hub-demo-v2", ROLE_KEY = "wpc-hub-demo-role";
+  const KEY = "wpc-hub-demo-v3", ROLE_KEY = "wpc-hub-demo-role";
   // Role names, not people: nobody real is named in the demo.
   const PEOPLE = [
     { id: "u_sec", email: "demo.secretary@example.com", name: "WPC Secretary" },
@@ -93,7 +93,7 @@
     },
   };
   // Attachments in the demo live in memory for this tab only: nothing is uploaded anywhere.
-  globalThis.__WPC_FILES = {};
+  globalThis.__WPC_FILES = { ...(window.__WPC_DEMO_FILES || {}) };
   const assets = {
     upload: async file => { const id = "demo-" + Math.random().toString(36).slice(2, 10); globalThis.__WPC_FILES[id] = URL.createObjectURL(file); return { id, url: globalThis.__WPC_FILES[id], sizeBytes: file.size, contentType: file.type }; },
     list: async () => ({ assets: [], usage: {} }), delete: async () => {},

@@ -66,3 +66,17 @@ On claude.ai the file does nothing. Real committee work uses the claude.ai versi
 - "Users and permissions" page and menu link removed. Committee members and quorum are now a card at the bottom of the Meetings page (secretary only); the two data exports moved to the History page header.
 - Annual cost removed from every screen, form, presentation slide, request sheet and CSV export. Old stored values are ignored.
 - Visual restyle only (css/app.css tokens + "v8" block, fonts in index.html): light blue, powder blue, white and teal; Manrope for English and IBM Plex Sans Arabic for Arabic; light sidebar with teal active item; rounded cards; round icon tiles; powder-blue banners.
+
+## v9 (2026-11-18)
+- Every portal opens on Home with a large plant photo, including the Requester (Home + My requests).
+- One click: Home figures open their page (Request items, Open agenda items, Overdue actions, Pending signatures; requester figures open My requests filtered), agenda lines on the meeting banner open the item, every request row opens the full request.
+- Captions and helper text removed everywhere, including the "What happens now" guide and the reminder text under the Chairman on the Signatures tab.
+- Change log (item and meeting) and Activity log (History and Reports) are Secretary only.
+- History: "Result" is now "State", with a new "Owner" column.
+- Decision outcomes are Approved, Rejected, Re-evaluation and On hold. Older values are mapped on load (Approved with conditions and Endorsed by circulation → Approved; Deferred and Recommended to EXCO → On hold; Returned for clarification → Re-evaluation).
+- Present: each item is followed by the requester's attachments as slides. PDF pages step one by one like PowerPoint (pdf.js 3.11.174 in js/vendor, main-thread worker); images fill the slide; other files open outside. "Present" also sits on every agenda item and attachment. PowerPoint files should be saved as PDF.
+- After circulation an email to members opens automatically with the minutes version and every decision outcome, a "Minutes (PDF) to attach" button and the signing link. "Email minutes" stays on the meeting. WPC does not send email itself (Outlook / mail app / copy).
+- Meetings have an optional "Minutes signing link (DocuSign)". When set, Sign / Approve open DocuSign and WPC records the signature after confirmation. This is a link, not an API integration.
+- The signing banner is always the last block, under the minutes (meeting page and minutes viewer).
+- One-click "Report (PDF)" on Home (year to date). Follow-up by responsible and the activity log appear in reports only for secretaries.
+- Demo: fictional PDF presentations in demo/ are attached to the November agenda items and one requester request. Demo data key is now wpc-hub-demo-v3 (old demo data resets once).

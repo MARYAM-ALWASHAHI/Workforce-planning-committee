@@ -43,7 +43,7 @@ export function reportData(ctx, from, to) {
 }
 
 const stat = (l, v, n = "") => `<div class="kpi static"><span class="kpi-l">${esc(l)}</span><span class="kpi-v">${v}</span>${n ? `<span class="kpi-n">${esc(n)}</span>` : ""}</div>`;
-const outcomeTone = o => (["Approved", "Approved with conditions", "Endorsed by circulation", "Recommended to EXCO"].includes(o) ? "ok" : o === "Rejected" ? "bad" : o ? "warn" : "neutral");
+const outcomeTone = o => (o === "Approved" ? "ok" : o === "Rejected" ? "bad" : o ? "warn" : "neutral");
 
 export function reportsView(ctx) {
   const { from, to } = ctx.ui.report;
@@ -51,7 +51,7 @@ export function reportsView(ctx) {
   const tbl = (head, rows, empty) => rows.length
     ? `<div class="table-scroll"><table class="grid compact"><thead><tr>${head.map(h => `<th scope="col">${h}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`
     : `<p class="empty">${empty}</p>`;
-  return `${pageHeader({ title: "Reports", sub: "Everything the committee did in a period: requests, meetings, decisions, follow-up and the activity log.",
+  return `${pageHeader({ title: "Reports", 
       actions: ctx.s.downloads ? btn("Word", "report.word", { kind: "ghost", ic: "download", title: "Word file for editing on a computer" }) + btn("Full report (PDF)", "report.pdf", { kind: "primary", ic: "download" }) : "" })}
   <form class="filterbar report-period" data-form="report.period" novalidate>
     <label class="fb"><span>From</span><input type="date" name="from" value="${esc(from)}" data-action="filter.report" data-key="from"></label>
@@ -76,9 +76,8 @@ export function reportsView(ctx) {
     ${tbl(["Meeting", "Item", "Department", "Outcome", "Positions", "Decision"], r.decisions.map(d => `<tr><td>${fmtDate(d.m.date)}<div class="hint">${esc(d.m.ref)}</div></td><td><span class="ref">${esc(d.it.ref)}</span><div>${esc(d.it.title)}</div></td><td>${esc(d.it.dept)}</td><td>${d.mn.outcome ? badge(d.mn.outcome, outcomeTone(d.mn.outcome)) : "—"}</td><td class="num">${d.mn.hcApproved ?? "—"}</td><td>${esc(d.mn.decision || "")}</td></tr>`), "No decisions recorded in this period.")}</section>
   <section class="card"><div class="card-h"><h2>Meetings</h2></div>
     ${tbl(["Date", "Meeting", "Items", "Present", "Minutes"], r.meetings.map(m => `<tr><td>${fmtDate(m.date)}</td><td>${esc(m.title)}<div class="hint">${esc(m.ref)}</div></td><td class="num">${m.agenda.length}</td><td class="num">${Object.values(m.attendance || {}).filter(s => s === "Present").length || "—"}</td><td>${m.status === "archived" ? badge(`Final v${m.version}`, "ok") : m.version ? badge(`v${m.version} under review`, "warn") : badge("Not circulated", "neutral")}</td></tr>`), "No meetings in this period.")}</section>
-  <section class="card"><div class="card-h"><h2>Activity log</h2>${ctx.s.downloads ? btn("Activity log (CSV)", "report.csv", { kind: "ghost", ic: "download", data: { kind: "audit" } }) : ""}</div>
-    <p class="hint">Every change made in WPC, newest first. ${r.audit.length} entries in this period${r.audit.length > 15 ? "; the 15 latest are shown, the CSV has all" : ""}.</p>
-    ${tbl(["When", "Who", "Record", "What"], r.audit.slice(0, 15).map(e => `<tr><td>${fmtDateTime(e.at)}</td><td>${esc(ctx.name(e.by))}</td><td><span class="ref">${esc(e.ref || e.entity)}</span></td><td>${esc(e.action)}${e.detail ? `<div class="hint">${esc(e.detail)}</div>` : ""}</td></tr>`), "No activity in this period.")}</section>`;
+  ${ctx.role === "Secretary" ? `<section class="card"><div class="card-h"><h2>Activity log</h2>${ctx.s.downloads ? btn("Activity log (CSV)", "report.csv", { kind: "ghost", ic: "download", data: { kind: "audit" } }) : ""}</div>
+    ${tbl(["When", "Who", "Record", "What"], r.audit.slice(0, 15).map(e => `<tr><td>${fmtDateTime(e.at)}</td><td>${esc(ctx.name(e.by))}</td><td><span class="ref">${esc(e.ref || e.entity)}</span></td><td>${esc(e.action)}${e.detail ? `<div class="hint">${esc(e.detail)}</div>` : ""}</td></tr>`), "No activity in this period.")}</section>` : ""}`;
 }
 
 const csvCell = v => { const s = String(v ?? ""); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
@@ -104,9 +103,9 @@ export function reportWord(ctx) {
 <h2>Decisions by outcome</h2>${t(["Outcome", "Count"], r.outcomes.filter(([, n]) => n).map(([o, n]) => `<tr><td>${esc(o)}</td><td>${n}</td></tr>`))}
 <h2>Decision log</h2>${t(["Meeting", "Item", "Department", "Outcome", "Positions approved", "Decision"], r.decisions.map(d => `<tr><td>${esc(d.m.date)}<br><span class="small">${esc(d.m.ref)}</span></td><td><b>${esc(d.it.ref)}</b> ${esc(d.it.title)}</td><td>${esc(d.it.dept)}</td><td>${esc(d.mn.outcome || "—")}</td><td>${esc(d.mn.hcApproved ?? "—")}</td><td>${esc(d.mn.decision || "")}</td></tr>`))}
 <h2>Meetings</h2>${t(["Date", "Meeting", "Items", "Present", "Minutes"], r.meetings.map(m => `<tr><td>${esc(m.date)}</td><td>${esc(m.title)} (${esc(m.ref)})</td><td>${m.agenda.length}</td><td>${Object.values(m.attendance || {}).filter(s => s === "Present").length}</td><td>${m.status === "archived" ? `Final v${m.version}` : m.version ? `v${m.version} under review` : "Not circulated"}</td></tr>`))}
-<h2>Follow-up by responsible</h2>${t(["Responsible", "Open", "Overdue", "Done"], r.owners.map(o => `<tr><td>${esc(o.owner)}</td><td>${o.open}</td><td>${o.overdue}</td><td>${o.done}</td></tr>`))}
+${ctx.role === "Secretary" ? `<h2>Follow-up by responsible</h2>${t(["Responsible", "Open", "Overdue", "Done"], r.owners.map(o => `<tr><td>${esc(o.owner)}</td><td>${o.open}</td><td>${o.overdue}</td><td>${o.done}</td></tr>`))}` : ""}
 <h2>Department requests</h2>${t(["Submitted", "Request", "Department", "Positions"], r.requests.map(q => `<tr><td>${esc((q.submittedAt || "").slice(0, 10))}</td><td>${esc(q.title)}</td><td>${esc(q.dept)}</td><td>${esc(q.hcRequested ?? "")}</td></tr>`))}
-<h2>Activity log</h2>${t(["When", "Who", "Record", "What"], r.audit.map(e => `<tr><td>${esc(new Date(e.at).toLocaleString("en-GB"))}</td><td>${esc(ctx.name(e.by))}</td><td>${esc(e.ref || e.entity)}</td><td>${esc(e.action)}${e.detail ? ` <span class="small">${esc(e.detail)}</span>` : ""}</td></tr>`))}
+${ctx.role === "Secretary" ? `<h2>Activity log</h2>${t(["When", "Who", "Record", "What"], r.audit.map(e => `<tr><td>${esc(new Date(e.at).toLocaleString("en-GB"))}</td><td>${esc(ctx.name(e.by))}</td><td>${esc(e.ref || e.entity)}</td><td>${esc(e.action)}${e.detail ? ` <span class="small">${esc(e.detail)}</span>` : ""}</td></tr>`))}` : ""}
 </body></html>` };
 }
 

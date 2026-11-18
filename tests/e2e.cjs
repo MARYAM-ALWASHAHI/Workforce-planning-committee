@@ -24,6 +24,8 @@ const step = async (name, fn) => {
   try { await fn(); results.push(["PASS", name, Date.now() - t]); }
   catch (e) { results.push(["FAIL", name, Date.now() - t, e.message.split("\n")[0]]); throw e; }
 };
+// WPC always opens on Home; after loading, go to the page the step asks for.
+const nav = async (pg, url) => { await pg.goto(url); const h = url.split("#")[1]; if (h) await pg.evaluate(x => { if (location.hash !== "#" + x) location.hash = x; }, h); await pg.waitForTimeout(100); };
 const expect = (cond, msg) => { if (!cond) throw new Error(msg); };
 
 (async () => {
@@ -41,7 +43,7 @@ const expect = (cond, msg) => { if (!cond) throw new Error(msg); };
 
   try {
     await step("Dashboard loads with live figures", async () => {
-      await page.goto("http://localhost:8765/test.html#overview");
+      await nav(page, "http://localhost:8765/test.html#overview");
       await page.waitForSelector(".kpi-strip");
       const v = await page.$$eval(".kpi-v", n => n.map(x => x.textContent));
       expect(v[0] === "4" && v[1] === "1" && v[2] === "1", `KPIs were ${v}`);
@@ -61,7 +63,7 @@ const expect = (cond, msg) => { if (!cond) throw new Error(msg); };
       expect((await page.textContent(".pager")).includes("1–5 of 5"), "pager text");
     });
     await step("New item: validation blocks an empty form", async () => {
-      await page.goto("http://localhost:8765/test.html#items"); await page.waitForSelector('[data-action="item.new"]');
+      await nav(page, "http://localhost:8765/test.html#items"); await page.waitForSelector('[data-action="item.new"]');
       await page.click('[data-action="item.new"]');
       await page.fill("#title", "");
       await page.click('.panel [type="submit"]');
@@ -83,7 +85,7 @@ const expect = (cond, msg) => { if (!cond) throw new Error(msg); };
       expect((await toastText()).includes("WPC-2026-006"), `toast: ${await toastText()}`);
     });
     await step("Roster: add committee member", async () => {
-      await page.goto("http://localhost:8765/test.html#meetings"); await page.waitForSelector("#roster-q");
+      await nav(page, "http://localhost:8765/test.html#meetings"); await page.waitForSelector("#roster-q");
       await page.focus("#roster-q"); await page.fill("#roster-q", "Test");
       await page.waitForSelector('#roster-menu button[data-user="u_sec"]');
       await page.click('#roster-menu button[data-user="u_sec"]');
@@ -91,7 +93,7 @@ const expect = (cond, msg) => { if (!cond) throw new Error(msg); };
       expect((await page.textContent("#committee")).includes("Test Secretary"), "roster shows member");
     });
     await step("New meeting brings forward all open items and roster signers", async () => {
-      await page.goto("http://localhost:8765/test.html#meetings"); await page.waitForSelector('[data-action="meeting.new"]');
+      await nav(page, "http://localhost:8765/test.html#meetings"); await page.waitForSelector('[data-action="meeting.new"]');
       await page.click('[data-action="meeting.new"]');
       await fill("#title", "WPC Meeting, December"); await fill("#date", "2026-12-09");
       await page.selectOption("#chairman", "u_sec");
@@ -119,10 +121,10 @@ const expect = (cond, msg) => { if (!cond) throw new Error(msg); };
     });
     await step("Structured outcome and positions approved are saved per item", async () => {
       const n = await page.locator('select[data-action="minute.outcome"]').count();
-      for (let i = 0; i < n; i++) { await page.locator('select[data-action="minute.outcome"]').nth(i).selectOption(i === 1 ? "Deferred" : "Approved"); await page.waitForTimeout(150); }
+      for (let i = 0; i < n; i++) { await page.locator('select[data-action="minute.outcome"]').nth(i).selectOption(i === 1 ? "On hold" : "Approved"); await page.waitForTimeout(150); }
       const hc = page.locator('input[data-action="minute.hc"]').first(); await hc.fill("1"); await page.click("h1"); await page.waitForTimeout(250);
       const got = await page.evaluate(() => Object.values(window.__mockStore).filter(x => x && x.meetingId && x.outcome && x.decision && x.decision.startsWith("Decision")).map(x => x.outcome));
-      expect(got.length === n && got.includes("Deferred"), `outcomes ${got}`);
+      expect(got.length === n && got.includes("On hold"), `outcomes ${got}`);
       expect(await page.evaluate(() => Object.values(window.__mockStore).some(x => x && x.hcApproved === 1 && x.decision?.startsWith("Decision"))), "hcApproved saved");
     });
     await step("Attendance is recorded and quorum shows only when set", async () => {
@@ -172,10 +174,12 @@ const expect = (cond, msg) => { if (!cond) throw new Error(msg); };
       await page.waitForSelector('#member-menu button[data-user="u_sec"]'); await page.click('#member-menu button[data-user="u_sec"]');
       await page.waitForTimeout(250);
       await page.click('[data-to="circulated"]'); await confirm();
+      await page.waitForSelector('.panel form[data-form="email.noop"]'); expect((await page.inputValue("#em-subject")).includes("minutes v"), "minutes email opens after circulation");
+      await page.click('#layer [data-action="layer.close"]'); await page.waitForTimeout(150);
       await page.click('[data-tab="agenda"]');
       await page.waitForSelector(".minutes-doc");
       expect((await page.textContent(".minutes-doc")).includes("Version 1"), "v1 doc");
-      expect((await page.textContent(".minutes-doc")).includes("Deferred"), "outcome in minutes document");
+      expect((await page.textContent(".minutes-doc")).includes("On hold"), "outcome in minutes document");
     });
     await step("Present mode shows one request per screen; meeting pack PDF downloads", async () => {
       await page.click('[data-action="present.open"]'); await page.waitForSelector(".present .pr-title");
@@ -188,6 +192,7 @@ const expect = (cond, msg) => { if (!cond) throw new Error(msg); };
       expect(!(await page.locator(".present").count()), "Escape closes the presentation");
     });
     await step("Minutes download as a Word document", async () => {
+      await page.evaluate(() => document.querySelector('#layer [data-action="layer.close"]')?.click());
       await page.click('[data-action="minutes.view"]'); await page.waitForSelector(".docview .minutes-doc"); await page.click('.docview [data-action="minutes.download"]'); await page.waitForTimeout(200);
       const f = await page.evaluate(() => window.__DOWNLOADS || []);
       expect(f.some(x => x.endsWith(".doc")), `downloads ${f}`);
@@ -204,6 +209,8 @@ const expect = (cond, msg) => { if (!cond) throw new Error(msg); };
       expect((await page.textContent(".mhero")).includes("v2"), "now v2");
     });
     await step("Member signs v2; Chairman approves; secretary archives", async () => {
+      await page.waitForSelector('.panel form[data-form="email.noop"]'); await page.click('#layer [data-action="layer.close"]'); await page.waitForTimeout(150);
+      expect(await page.locator(".signbox").count() === 1, "signing banner under the minutes");
       await page.click('[data-action="sig.sign"]'); await confirm(); await page.waitForTimeout(200);
       await page.waitForSelector('[data-action="sig.approve"]');
       await page.click('[data-action="sig.approve"]'); await confirm(); await page.waitForTimeout(200);
@@ -212,7 +219,7 @@ const expect = (cond, msg) => { if (!cond) throw new Error(msg); };
       expect((await page.textContent(".msg.ok")).includes("locked"), "locked banner");
     });
     await step("Signed minutes do not close the item; closure needs actions done and evidence", async () => {
-      await page.goto("http://localhost:8765/test.html#items"); await page.waitForSelector("#tbl-items");
+      await nav(page, "http://localhost:8765/test.html#items"); await page.waitForSelector("#tbl-items");
       await page.click('#tbl-items tbody tr:has-text("WPC-2026-001")');
       await page.waitForSelector('.panel form[data-form="item.close"]');
       expect((await page.textContent(".panel .obj-status")).includes("In follow-up"), "item still open, in follow-up");
@@ -237,19 +244,19 @@ const expect = (cond, msg) => { if (!cond) throw new Error(msg); };
       expect((await toastText()).includes("PDF"), `toast ${await toastText()}`);
     });
     await step("Audit trail records the lifecycle", async () => {
-      await page.goto("http://localhost:8765/test.html#records"); await page.waitForSelector("#tbl-audit");
+      await nav(page, "http://localhost:8765/test.html#records"); await page.waitForSelector("#tbl-audit");
       const txt = await page.textContent("#tbl-audit");
       for (const w of ["Closed", "Status:", "Signed minutes v2", "Chairman approved v2", "Requested correction on v1"]) expect(txt.includes(w) || (await page.evaluate(() => document.body.innerText)).includes(w), `audit missing ${w}`);
     });
     await step("Reports page summarises the period and downloads Word and CSV", async () => {
-      await page.goto("http://localhost:8765/test.html#reports"); await page.waitForSelector(".report-kpis");
+      await nav(page, "http://localhost:8765/test.html#reports"); await page.waitForSelector(".report-kpis");
       expect((await page.textContent("main")).includes("Decision log"), "decision log shown");
       await page.click('[data-action="report.word"]'); await page.click('[data-action="report.csv"][data-kind="audit"]'); await page.waitForTimeout(200);
       const f = await page.evaluate(() => window.__DOWNLOADS || []);
       expect(f.some(x => /^wpc-report-.*\.doc$/.test(x)) && f.some(x => /^wpc-audit-.*\.csv$/.test(x)), `downloads ${f}`);
     });
     await step("Email to members is prepared for the email app (no email is sent)", async () => {
-      await page.goto("http://localhost:8765/test.html#meetings"); await page.waitForSelector("#tbl-meetings");
+      await nav(page, "http://localhost:8765/test.html#meetings"); await page.waitForSelector("#tbl-meetings");
       await page.click('#tbl-meetings tbody tr:has-text("November")'); await page.waitForSelector('[data-action="email.members"]');
       await page.click('[data-action="email.members"]'); await page.waitForSelector("#em-body");
       const body = await page.inputValue("#em-body"); const href = await page.getAttribute("#em-open", "href");
@@ -265,13 +272,13 @@ const expect = (cond, msg) => { if (!cond) throw new Error(msg); };
       expect((await page.getAttribute(".sign-in-link a", "href")).startsWith("https://demo.docusign.net"), "link shown");
     });
     await step("Export hands a JSON file to the viewer", async () => {
-      await page.goto("http://localhost:8765/test.html#records"); await page.waitForSelector('[data-action="data.export"]');
+      await nav(page, "http://localhost:8765/test.html#records"); await page.waitForSelector('[data-action="data.export"]');
       await page.click('[data-action="data.export"]'); await page.click('[data-action="data.exportCsv"]'); await page.waitForTimeout(150);
       const f = (await page.evaluate(() => window.__DOWNLOADS || [])).slice(-2);
       expect(f.length === 2 && f[0].endsWith(".json") && f[1].endsWith(".csv"), `downloads ${f}`);
     });
     await step("Refused write shows a permission message and changes nothing", async () => {
-      await page.goto("http://localhost:8765/test.html#items"); await page.waitForSelector("#tbl-items");
+      await nav(page, "http://localhost:8765/test.html#items"); await page.waitForSelector("#tbl-items");
       await page.evaluate(() => { window.__FAIL_WRITES = true; });
       await page.click('[data-action="item.new"]');
       await fill("#title", "Grade review for lab supervisors"); await page.selectOption("#category", "Organisation development");
@@ -282,7 +289,7 @@ const expect = (cond, msg) => { if (!cond) throw new Error(msg); };
       await page.keyboard.press("Escape");
     });
     await step("Secretary accepts a department request into a referenced item", async () => {
-      await page.goto("http://localhost:8765/test.html#requests"); await page.waitForSelector("#tbl-requests");
+      await nav(page, "http://localhost:8765/test.html#requests"); await page.waitForSelector("#tbl-requests");
       await page.click('[data-action="request.accept"]');
       await page.waitForSelector('.panel form[data-form="item.create"]');
       expect(await page.inputValue(".panel #hcRequested") === "1", "facts carried over");
@@ -298,9 +305,10 @@ const expect = (cond, msg) => { if (!cond) throw new Error(msg); };
       const p2 = await browser.newPage({ viewport: { width: 1360, height: 900 } });
       p2.on("pageerror", e => errors.push(e.message));
       await p2.addInitScript(() => { window.__ME = { id: "u_req", name: "Dept Requester", editor: false, write: true }; });
-      await p2.goto("http://localhost:8765/test.html#dashboard"); await p2.waitForSelector("#request-card form");
+      await nav(p2, "http://localhost:8765/test.html#requests"); await p2.evaluate(() => { location.hash = "dashboard"; }); await p2.waitForSelector(".welcome");
       expect((await p2.textContent(".u-role")).includes("Requester"), "role Requester");
-      expect((await p2.$$eval("#nav a", n => n.length)) === 1, "requester sees one page only");
+      expect((await p2.$$eval("#nav a", n => n.length)) === 2, "requester sees Home and My requests");
+      await p2.click('[data-action="nav.request"]'); await p2.waitForSelector("#request-card form");
       expect(!(await p2.textContent("main")).includes("Safety Officer"), "cannot see others' requests");
       await p2.fill("#title", "Two lab analysts for night shift"); await p2.selectOption("#dept", "Quality"); await p2.fill("#owner", "Quality Manager");
       await p2.fill("#request", "Two analysts for the new night shift sampling."); await p2.fill("#hcRequested", "2");
@@ -315,7 +323,7 @@ const expect = (cond, msg) => { if (!cond) throw new Error(msg); };
     for (const [w, h, route] of [[390, 844, "dashboard"], [390, 844, "items"], [390, 844, "meetings"], [390, 844, "requests"], [390, 844, "reports"], [390, 844, "overview"], [820, 1100, "dashboard"]]) {
       await step(`No horizontal page scroll at ${w}px on ${route}`, async () => {
         await page.setViewportSize({ width: w, height: h });
-        await page.goto(`http://localhost:8765/test.html#${route}`); await page.waitForTimeout(400);
+        await nav(page, `http://localhost:8765/test.html#${route}`); await page.waitForTimeout(400);
         const sw = await page.evaluate(() => document.documentElement.scrollWidth);
         expect(sw <= w, `scrollWidth ${sw} > ${w}`);
       });
@@ -323,7 +331,7 @@ const expect = (cond, msg) => { if (!cond) throw new Error(msg); };
     await page.setViewportSize({ width: 1360, height: 900 });
     for (const route of ["dashboard", "overview", "items", "meetings", "requests", "review", "records", "reports"]) {
       await step(`Accessibility (axe, WCAG 2 AA) on ${route}`, async () => {
-        await page.goto(`http://localhost:8765/test.html#${route}`); await page.waitForTimeout(400);
+        await nav(page, `http://localhost:8765/test.html#${route}`); await page.waitForTimeout(400);
         if (route === "meetings") { await page.click('[data-action="meeting.open"] >> nth=0').catch(() => {}); await page.waitForTimeout(200); }
         await page.addScriptTag({ path: AXE });
         const r = await page.evaluate(async () => (await window.axe.run(document, { runOnly: ["wcag2a", "wcag2aa"] })).violations.map(v => `${v.id} (${v.nodes.length}): ${v.nodes[0].target}`));
@@ -331,7 +339,7 @@ const expect = (cond, msg) => { if (!cond) throw new Error(msg); };
       });
     }
     await step("Performance: dashboard renders 300 items under 300 ms", async () => {
-      await page.goto("http://localhost:8765/test.html#overview"); await page.waitForSelector(".kpi-strip");
+      await nav(page, "http://localhost:8765/test.html#overview"); await page.waitForSelector(".kpi-strip");
       const ms = await page.evaluate(async () => {
         const s = window.__mockStore; for (let i = 0; i < 300; i++) s[`items/p${i}`] = { id: `p${i}`, ref: `WPC-2026-${500 + i}`, title: `Load test item ${i}`, category: "Other", sub: "Other", dept: "HR", owner: "HR", request: "x", status: i % 3 ? "OPEN" : "CLOSED" };
         const t = performance.now(); window.__mockFire(); await new Promise(r => setTimeout(r, 0)); await new Promise(r => requestAnimationFrame(r)); return performance.now() - t;
@@ -345,7 +353,7 @@ const expect = (cond, msg) => { if (!cond) throw new Error(msg); };
       for (const [r, w, h, scheme, openFirst] of shots) {
         await page.emulateMedia({ colorScheme: scheme });
         await page.setViewportSize({ width: w, height: h });
-        await page.goto(`http://localhost:8765/test.html#${r}`); await page.waitForTimeout(400);
+        await nav(page, `http://localhost:8765/test.html#${r}`); await page.waitForTimeout(400);
         if (openFirst) { await page.click('#tbl-meetings tbody tr:has-text("November")'); await page.waitForTimeout(300); }
         await page.screenshot({ path: path.join(ROOT, `shot-${r}-${w}-${scheme}.png`) });
       }
