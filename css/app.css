@@ -871,3 +871,7 @@ button.ref.link { all: unset; cursor: pointer; font-weight: 700; color: var(--ac
 .pr-docs .btn { min-height: 44px; }
 @media (max-width: 900px) { .pr-docslide { padding-inline: 8px; } .pr-stage { border-radius: 8px; } .pr-dochead .btn span { display: none; } }
 .card-h-r { display: flex; align-items: center; gap: 10px; }
+.remind-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.remind-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.rl-t { display: flex; flex-direction: column; } .rl-t span { color: var(--text-2); font-size: var(--fs-sm); }
+.inline-form input[type=email] { min-width: 0; }

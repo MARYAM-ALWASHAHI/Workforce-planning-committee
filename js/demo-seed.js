@@ -99,7 +99,7 @@
       const snapItems = [];
       rows.forEach(([ik, discussion, outcome, hcApproved, decision, acts]) => {
         const it = itemById[ik];
-        const mine = (acts || []).map(([text, owner, due, st]) => { const a = { id: "exa" + (++actionN), itemId: it.id, meetingId: id, text, owner, due: shift(today, due), status: st }; if (st === "DONE") a.doneDate = shift(today, due - 2); out["actions/" + a.id] = a; return a; });
+        const mine = (acts || []).map(([text, owner, due, st]) => { const a = { id: "exa" + (++actionN), itemId: it.id, meetingId: id, text, owner, ownerEmail: "demo." + owner.toLowerCase().replace(/[^a-z]+/g, ".") + "@example.com", due: shift(today, due), status: st }; if (st === "DONE") a.doneDate = shift(today, due - 2); out["actions/" + a.id] = a; return a; });
         if (outcome) out[`minutes/${id}__${it.id}`] = { meetingId: id, itemId: it.id, discussion, outcome, hcApproved, decision, updatedAt: date + "T10:00:00Z", updatedBy: secretary, rev: 1 };
         snapItems.push({ id: it.id, ref: it.ref, title: it.title, category: it.category, sub: it.sub, dept: it.dept, owner: it.owner, request: it.request, annualCost: it.annualCost, hcRequested: it.hcRequested, grade: it.grade, budgeted: it.budgeted, effectiveDate: it.effectiveDate, outcome: outcome || "", hcApproved: hcApproved ?? null, discussion: discussion || "", decision: decision || "", actions: mine.map(a => ({ text: a.text, owner: a.owner, due: a.due })) });
       });

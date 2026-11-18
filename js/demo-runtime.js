@@ -6,7 +6,7 @@
   const isDemo = /github\.io$/.test(location.hostname) || /[?&]demo\b/.test(location.search);
   if (!isDemo || window.claude) return;
 
-  const KEY = "wpc-hub-demo-v3", ROLE_KEY = "wpc-hub-demo-role";
+  const KEY = "wpc-hub-demo-v4", ROLE_KEY = "wpc-hub-demo-role";
   // Role names, not people: nobody real is named in the demo.
   const PEOPLE = [
     { id: "u_sec", email: "demo.secretary@example.com", name: "WPC Secretary" },

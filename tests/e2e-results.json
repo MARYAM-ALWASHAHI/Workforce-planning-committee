@@ -2,157 +2,157 @@
  [
   "PASS",
   "Dashboard loads with live figures",
-  623
+  689
  ],
  [
   "PASS",
   "Dashboard drill-down opens the filtered item list",
-  46
+  81
  ],
  [
   "PASS",
   "Item list sorts and paginates",
-  108
+  85
  ],
  [
   "PASS",
   "New item: validation blocks an empty form",
-  190
+  230
  ],
  [
   "PASS",
   "New item: duplicate warning, then create anyway with a unique reference",
-  428
+  442
  ],
  [
   "PASS",
   "Roster: add committee member",
-  410
+  445
  ],
  [
   "PASS",
   "New meeting brings forward all open items and roster signers",
-  3475
+  3537
  ],
  [
   "PASS",
   "Workflow: issue agenda, start meeting",
-  434
+  447
  ],
  [
   "PASS",
   "Live minutes autosave on leaving the field",
-  1230
+  1165
  ],
  [
   "PASS",
   "Structured outcome and positions approved are saved per item",
-  1080
+  1083
  ],
  [
   "PASS",
   "Attendance is recorded and quorum shows only when set",
-  304
+  312
  ],
  [
   "PASS",
   "Concurrent edit is detected and offers keep theirs / both / mine",
-  378
+  350
  ],
  [
   "PASS",
   "Action validation rejects a past due date, then accepts a valid one",
-  404
+  387
  ],
  [
   "PASS",
   "End meeting; circulation guard requires a signer",
-  376
+  361
  ],
  [
   "PASS",
   "Add signer and circulate v1 (frozen snapshot)",
-  955
+  936
  ],
  [
   "PASS",
   "Present mode shows one request per screen; meeting pack PDF downloads",
-  1793
+  1791
  ],
  [
   "PASS",
   "Minutes download as a Word document",
-  321
+  292
  ],
  [
   "PASS",
   "Member requests a correction; secretary revises to v2",
-  1092
+  1556
  ],
  [
   "PASS",
   "Member signs v2; Chairman approves; secretary archives",
-  3989
+  3963
  ],
  [
   "PASS",
   "Signed minutes do not close the item; closure needs actions done and evidence",
-  3189
+  3150
  ],
  [
   "PASS",
   "Secretary attaches a PDF to an item; unsupported types are refused with advice",
-  727
+  722
  ],
  [
   "PASS",
   "Audit trail records the lifecycle",
-  121
+  117
  ],
  [
   "PASS",
   "Reports page summarises the period and downloads Word and CSV",
-  388
+  375
  ],
  [
   "PASS",
   "Email to members is prepared for the email app (no email is sent)",
-  205
+  198
  ],
  [
   "PASS",
   "Attendance sign-in link must be https and shows on the Attendance tab",
-  2001
+  1976
  ],
  [
   "PASS",
   "Export hands a JSON file to the viewer",
-  320
+  326
  ],
  [
   "PASS",
   "Refused write shows a permission message and changes nothing",
-  525
+  506
  ],
  [
   "PASS",
   "Secretary accepts a department request into a referenced item",
-  2659
+  2627
  ],
  [
   "PASS",
   "Requester (Contributor, not on roster) submits a request and sees only own requests",
-  1045
+  1011
  ],
  [
   "PASS",
   "No horizontal page scroll at 390px on dashboard",
-  518
+  521
  ],
  [
   "PASS",
   "No horizontal page scroll at 390px on items",
-  512
+  511
  ],
  [
   "PASS",
@@ -162,68 +162,68 @@
  [
   "PASS",
   "No horizontal page scroll at 390px on requests",
-  509
+  507
  ],
  [
   "PASS",
   "No horizontal page scroll at 390px on reports",
-  515
+  512
  ],
  [
   "PASS",
   "No horizontal page scroll at 390px on overview",
-  514
+  515
  ],
  [
   "PASS",
   "No horizontal page scroll at 820px on dashboard",
-  519
+  518
  ],
  [
   "PASS",
   "Accessibility (axe, WCAG 2 AA) on dashboard",
-  814
+  835
  ],
  [
   "PASS",
   "Accessibility (axe, WCAG 2 AA) on overview",
-  828
+  834
  ],
  [
   "PASS",
   "Accessibility (axe, WCAG 2 AA) on items",
-  865
+  837
  ],
  [
   "PASS",
   "Accessibility (axe, WCAG 2 AA) on meetings",
-  1138
+  1083
  ],
  [
   "PASS",
   "Accessibility (axe, WCAG 2 AA) on requests",
-  789
+  743
  ],
  [
   "PASS",
   "Accessibility (axe, WCAG 2 AA) on review",
-  781
+  742
  ],
  [
   "PASS",
   "Accessibility (axe, WCAG 2 AA) on records",
-  961
+  963
  ],
  [
   "PASS",
   "Accessibility (axe, WCAG 2 AA) on reports",
-  1001
+  874
  ],
  [
   "PASS",
   "Performance: dashboard renders 300 items under 300 ms",
-  131,
-  "13 ms"
+  145,
+  "21 ms"
  ],
  [
   "PASS",

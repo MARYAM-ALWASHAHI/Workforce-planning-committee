@@ -574,7 +574,7 @@ function minuteBlock(ctx, m, it, n, editAgenda, editMin) {
       ${step(4, "Follow-up actions", `
       ${acts.length ? `<table class="grid compact"><thead><tr><th scope="col">Action</th><th scope="col">Responsible</th><th scope="col">Due</th><th scope="col">Status</th></tr></thead><tbody>${acts.map(a => `<tr class="${isOverdue(a, ctx.today) ? "row-bad" : ""}"><td>${esc(a.text)}</td><td>${esc(a.owner)}</td><td class="num">${fmtDate(a.due)}</td><td>${ctx.role === "Secretary" ? actionStatusSelect(a) : actionBadge(a, ctx.today)}</td></tr>`).join("")}</tbody></table>` : `<p class="empty">No actions yet.</p>`}
       ${editMin ? `<form class="inline-form" data-form="action.create" data-meeting="${esc(m.id)}" data-item="${esc(it.id)}" novalidate>
-        <input name="text" placeholder="Action" aria-label="Action" required><input name="owner" placeholder="Responsible" aria-label="Responsible" required><input name="due" type="date" aria-label="Due date" required>${btn("Add action", null, { type: "submit" })}<div class="err" data-err></div></form>` : ""}
+        <input name="text" placeholder="Action" aria-label="Action" required><input name="owner" placeholder="Responsible" aria-label="Responsible" required><input name="email" type="email" placeholder="Responsible email" aria-label="Responsible email"><input name="due" type="date" aria-label="Due date" required>${btn("Add action", null, { type: "submit" })}<div class="err" data-err></div></form>` : ""}
 `, acts.length > 0)}
       ${mn.updatedBy ? `<div class="hint">Last saved by ${esc(ctx.name(mn.updatedBy))} at ${fmtDateTime(mn.updatedAt)} · revision ${mn.rev || 1}</div>` : ""}
     </div>` : ""}
@@ -705,7 +705,8 @@ export function actionsView(ctx) {
   const rows = actionsArr(ctx).filter(a => (!f.overdue || isOverdue(a, ctx.today)) && (!f.status || (f.status === "active" ? isActionOpen(a) : a.status === f.status)) && (!f.owner || a.owner === f.owner));
   const owners = [...new Set(actionsArr(ctx).map(a => a.owner).filter(Boolean))].sort();
   const sec = ctx.role === "Secretary";
-  return `${pageHeader({ title: "Follow-up actions", sub: "Every action agreed in the minutes, with Responsible and due date." })}
+  const overdueN = sec ? actionsArr(ctx).filter(a => isOverdue(a, ctx.today)).length : 0;
+  return `${pageHeader({ title: "Follow-up actions", actions: overdueN ? btn(`Remind all overdue (${overdueN})`, "remind.overdue", { kind: "primary", ic: "mail" }) : "" })}
   <section class="filterbar" aria-label="Filters">
     <label class="fb"><span>Status</span><select data-action="filter.actions" data-key="status">${[["active", "Open and in progress"], ["DONE", "Done"], ["CANCELLED", "Cancelled"], ["", "All"]].map(([v, l]) => `<option value="${v}" ${f.status === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
     <label class="fb"><span>Responsible</span><select data-action="filter.actions" data-key="owner"><option value="">Anyone</option>${owners.map(o => `<option ${f.owner === o ? "selected" : ""}>${esc(o)}</option>`).join("")}</select></label>
@@ -719,6 +720,8 @@ export function actionsView(ctx) {
       { key: "owner", label: "Responsible" },
       { key: "meeting", label: "Agreed in", value: a => ctx.d.meetings[a.meetingId]?.date, render: a => esc(ctx.d.meetings[a.meetingId]?.title || "—") },
       { key: "due", label: "Due", render: a => fmtDate(a.due) },
+      ...(sec ? [{ key: "lastReminder", label: "Reminded", render: a => a.lastReminder ? `${fmtDate(a.lastReminder.slice(0, 10))}${(a.reminders || []).length > 1 ? ` <span class="pill">${a.reminders.length}</span>` : ""}` : "—" },
+        { key: "remind", label: "", sortable: false, render: a => isActionOpen(a) ? btn("Send reminder", "remind.open", { kind: isOverdue(a, ctx.today) ? "primary" : "secondary", ic: "mail", data: { id: a.id } }) : "" }] : []),
       { key: "status", label: "Status", value: a => ["OPEN", "IN_PROGRESS", "DONE", "CANCELLED"].indexOf(a.status), render: a => sec ? `${actionStatusSelect(a)} ${isOverdue(a, ctx.today) ? badge(`Overdue ${daysBetween(a.due, ctx.today)}d`, "bad") : ""}` : actionBadge(a, ctx.today) },
     ] })}`;
 }
