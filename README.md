@@ -80,3 +80,7 @@ On claude.ai the file does nothing. Real committee work uses the claude.ai versi
 - The signing banner is always the last block, under the minutes (meeting page and minutes viewer).
 - One-click "Report (PDF)" on Home (year to date). Follow-up by responsible and the activity log appear in reports only for secretaries.
 - Demo: fictional PDF presentations in demo/ are attached to the November agenda items and one requester request. Demo data key is now wpc-hub-demo-v3 (old demo data resets once).
+
+## v9.1 (2026-11-18): reminders on follow-up actions
+- New actions take an optional "Responsible email". If an action has none, WPC reuses the email from another action with the same Responsible, or the secretary types it once in the reminder (it is then saved).
+- Actions page (secretary): "Send reminder" on every open action and "Remind all overdue" (one email per Responsible). The email opens ready in Outlook or the mail app with the item, action, meeting, due date and days overdue; the secretary presses Send. WPC records the reminder (Reminded column, activity log).

@@ -273,6 +273,7 @@ export function validateAction(v, today) {
   const e = {};
   if (!v.text || v.text.trim().length < 3) e.text = "Describe the action.";
   if (!v.owner || v.owner.trim().length < 2) e.owner = "Enter who is Responsible.";
+  if (v.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email.trim())) e.email = "Enter a valid email for the Responsible.";
   if (!v.due) e.due = "Choose a due date.";
   else if (!/^\d{4}-\d{2}-\d{2}$/.test(v.due)) e.due = "Use a valid date.";
   else if (today && v.due < today && !v.allowPast) e.due = "The due date is in the past.";

@@ -444,7 +444,7 @@ const FORMS = {
     if (Object.keys(errors).length) { errBox.textContent = Object.values(errors).join(" "); return; }
     errBox.textContent = "";
     const id = newId(); const it = state.data.items[form.dataset.item];
-    if (await run(() => saveDoc("actions", id, { id, itemId: form.dataset.item, meetingId: form.dataset.meeting, text: v.text, owner: v.owner, due: v.due, status: "OPEN", createdAt: new Date().toISOString() }, { create: true }), "Action added")) {
+    if (await run(() => saveDoc("actions", id, { id, itemId: form.dataset.item, meetingId: form.dataset.meeting, text: v.text, owner: v.owner, ownerEmail: (v.email || "").trim(), due: v.due, status: "OPEN", createdAt: new Date().toISOString() }, { create: true }), "Action added")) {
       audit("action", id, "Created", `${v.text} · ${v.owner} · due ${v.due}`, it?.ref); form.reset(); deferred && render();
     }
   },
@@ -677,7 +677,7 @@ Object.assign(COMMANDS, {
     const text = el.dataset.part === "to" ? f.to.value : `Subject: ${f.subject.value}\n\n${f.body.value}`;
     try { await navigator.clipboard.writeText(text); toast(el.dataset.part === "to" ? "Addresses copied" : "Email copied. Paste it into Outlook.", "ok"); }
     catch (_) { const t = el.dataset.part === "to" ? f.to : f.body; t.focus(); t.select(); toast("Copy was blocked. The text is selected: press Ctrl+C.", "error"); }
-    const m = state.data.meetings[f.dataset.id]; audit("meeting", m.id, "Prepared email to members", f.subject.value, m.ref);
+    const m = state.data.meetings[f.dataset.id]; if (m) audit("meeting", m.id, "Prepared email to members", f.subject.value, m.ref);
   },
   "report.quick": el => { ui.report = R.quickPeriod(el.dataset.period, D.isoToday()); render(); },
   "minutes.pdf": async el => {
@@ -843,6 +843,76 @@ ${state.session.me?.name || "WPC Secretary"}`;
 
 /* a resized screen redraws the current slide at the new size */
 let resizeTimer; window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { const h = document.getElementById("present"); if (ui.present && h) { h.dataset.slide = ""; renderPresent(); } }, 200); });
+
+/* ---------- reminders to the Responsible of a follow-up action ---------- */
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** The Responsible's email: on the action, or from another action with the same Responsible. */
+const emailFor = a => a.ownerEmail || Object.values(state.data.actions).find(x => x.owner === a.owner && x.ownerEmail)?.ownerEmail || "";
+function reminderText(list) {
+  const today = D.isoToday();
+  const line = a => {
+    const it = state.data.items[a.itemId], m = state.data.meetings[a.meetingId];
+    const late = D.isOverdue(a, today) ? D.daysBetween(a.due, today) : 0;
+    return [`Item: ${it ? `${it.ref} – ${it.title}` : "—"}`, `Action: ${a.text}`, m ? `Agreed in: ${m.title} (${m.date})` : "", `Due date: ${a.due}${late ? ` (overdue by ${late} day${late === 1 ? "" : "s"})` : ""}`].filter(Boolean).join("\n");
+  };
+  const anyLate = list.some(a => D.isOverdue(a, today));
+  const subject = list.length === 1 ? `Reminder: WPC action ${anyLate ? "overdue" : "due"} – ${state.data.items[list[0].itemId]?.ref || list[0].text}` : `Reminder: ${list.length} WPC actions to complete`;
+  const body = `Dear ${list[0].owner || "colleague"},
+
+This is a reminder from the Workforce Planning Committee about the follow-up action${list.length > 1 ? "s" : ""} below, assigned to you.
+
+${list.map(line).join("\n\n")}
+
+Please complete ${list.length > 1 ? "them" : "it"} and reply to this email with the outcome, or tell the WPC secretary if you need more time.
+
+Regards,
+${state.session.me?.name || "WPC Secretary"}`;
+  return { subject, body };
+}
+const owaLink = (t, sub, b) => `https://outlook.office.com/mail/deeplink/compose?to=${encodeURIComponent(t.split(/[;,\s]+/).filter(Boolean).join(";"))}&subject=${encodeURIComponent(sub)}&body=${encodeURIComponent(b)}`;
+const mailtoLink = (t, sub, b) => `mailto:${encodeURIComponent(t.split(/[;,\s]+/).filter(Boolean).join(","))}?subject=${encodeURIComponent(sub)}&body=${encodeURIComponent(b)}`;
+function openReminder(list) {
+  if (!requireSecretary() || !list.length) return;
+  const to = emailFor(list[0]);
+  const { subject, body } = reminderText(list);
+  openPanel(`${panelHead("Send reminder", `${esc(list[0].owner || "Responsible")} · ${list.length} action${list.length > 1 ? "s" : ""}`)}
+  <div class="panel-body">
+    <form class="form" data-form="email.noop" data-reminder="${esc(list.map(a => a.id).join(","))}" novalidate>
+      <div class="field wide"><label for="em-to">To</label><input id="em-to" name="to" type="email" value="${esc(to)}" placeholder="Responsible email"></div>
+      <div class="field wide"><label for="em-subject">Subject</label><input id="em-subject" name="subject" value="${esc(subject)}"></div>
+      <div class="field wide"><label for="em-body">Message</label><textarea id="em-body" name="body" rows="14">${esc(body)}</textarea></div>
+      <div class="form-actions wide">
+        ${btn("Copy email", "email.copy", { data: { part: "body" } })}
+        <a class="btn" id="em-open" data-sent="1" href="${esc(mailtoLink(to, subject, body))}" target="_blank" rel="noopener">${icon("mail")}Email app</a>
+        <a class="btn primary" id="em-outlook" data-sent="1" href="${esc(owaLink(to, subject, body))}" target="_blank" rel="noopener">${icon("mail")}Open in Outlook</a>
+      </div>
+    </form>
+  </div>`, "Send reminder");
+  const f = document.querySelector(".panel form[data-reminder]");
+  const sync = () => { document.getElementById("em-outlook").href = owaLink(f.to.value, f.subject.value, f.body.value); document.getElementById("em-open").href = mailtoLink(f.to.value, f.subject.value, f.body.value); };
+  f.addEventListener("input", sync);
+  f.addEventListener("click", e => { if (e.target.closest("[data-sent]")) recordReminder(list, f.to.value.trim()); });
+}
+async function recordReminder(list, email) {
+  const at = new Date().toISOString();
+  for (const a of list) {
+    const fresh = state.data.actions[a.id]; if (!fresh) continue;
+    const patch = { lastReminder: at, reminders: [...(fresh.reminders || []), { at, by: state.session.myId, to: email }] };
+    if (email && !fresh.ownerEmail && EMAIL_RE.test(email)) patch.ownerEmail = email;
+    if (await run(() => saveDoc("actions", a.id, patch, { force: true }))) audit("action", a.id, "Reminder sent", `${fresh.owner}${email ? ` <${email}>` : ""}: ${fresh.text}`, state.data.items[fresh.itemId]?.ref);
+  }
+  toast("Reminder recorded", "ok");
+}
+Object.assign(COMMANDS, {
+  "remind.open": el => { const a = state.data.actions[el.dataset.id]; if (a) openReminder([a]); },
+  "remind.owner": el => { const today = D.isoToday(); openReminder(Object.values(state.data.actions).filter(a => D.isOverdue(a, today) && (a.owner || "—") === el.dataset.owner)); },
+  "remind.overdue": () => {
+    const today = D.isoToday(); const late = Object.values(state.data.actions).filter(a => D.isOverdue(a, today));
+    const owners = [...new Set(late.map(a => a.owner || "—"))];
+    if (owners.length === 1) return openReminder(late);
+    openPanel(`${panelHead("Remind all overdue", `${late.length} actions · ${owners.length} people`)}<div class="panel-body"><ul class="remind-list">${owners.map(o => { const mine = late.filter(a => (a.owner || "—") === o); const em = emailFor(mine[0]); return `<li><span class="rl-t"><b>${esc(o)}</b><span>${mine.length} overdue${em ? ` · ${esc(em)}` : ""}</span></span>${btn("Send reminder", "remind.owner", { kind: "primary", ic: "mail", data: { owner: o } })}</li>`; }).join("")}</ul></div>`, "Remind all overdue");
+  },
+});
 
 /* notifications menu closes when the click lands outside it */
 document.addEventListener("click", e => { const m = document.getElementById("bell-menu"); if (m && !m.hidden && !e.target.closest("#bell")) { m.hidden = true; document.querySelector(".bell-btn")?.setAttribute("aria-expanded", "false"); } });
