@@ -84,3 +84,7 @@ On claude.ai the file does nothing. Real committee work uses the claude.ai versi
 ## v9.1 (2026-11-18): reminders on follow-up actions
 - New actions take an optional "Responsible email". If an action has none, WPC reuses the email from another action with the same Responsible, or the secretary types it once in the reminder (it is then saved).
 - Actions page (secretary): "Send reminder" on every open action and "Remind all overdue" (one email per Responsible). The email opens ready in Outlook or the mail app with the item, action, meeting, due date and days overdue; the secretary presses Send. WPC records the reminder (Reminded column, activity log).
+
+## v9.2 (2026-11-18): tidier PDFs
+- Meeting pack, minutes and committee report share one PDF style that matches the app: light blue header with the logo, teal section headings, rounded fact cards of equal height, tables with a teal header row, striped rows, aligned number columns and coloured outcome and signature labels.
+- Minutes: each item starts with a numbered header, then facts, request, discussion, a coloured decision box and its actions table. Meeting pack: a ruled "Committee decision" box with the four outcomes to tick. Every page ends with a footer and "Page x of y".
